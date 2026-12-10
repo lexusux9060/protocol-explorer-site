@@ -127,6 +127,9 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 .focus-callout{position:absolute;top:10%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;min-width:174px;max-width:90%;min-height:34px;padding:5px 9px;border:1.5px solid var(--accent);border-radius:4px;background:var(--paper);color:var(--ink);font:720 14px/1.2 var(--mono);pointer-events:none;direction:ltr}
 .focus-callout .symbol{color:var(--accent)}.focus-callout #focus-done{margin-inline-start:auto}.focus-callout #focus-done .symbol{color:var(--green)}
 .network-svg .link{fill:none;stroke:color-mix(in srgb,var(--border) 66%,var(--muted));stroke-width:1.25;stroke-dasharray:5 4;stroke-linecap:round}
+.network-svg :is(.original-link,.mirror-link){stroke:var(--series);stroke-width:1.5}
+.network-svg .original-link{stroke-dasharray:none}
+.erspan-key text{fill:var(--ink);font-size:12px;font-weight:650;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
 .packet-route,.packet-trace{fill:none;stroke:var(--series);stroke-linecap:round;pointer-events:none}
 .packet-route{stroke-width:1.7;stroke-dasharray:4 5;opacity:.42}
 .packet-trace{stroke-width:2.6;stroke-dasharray:1 1;stroke-dashoffset:1}
@@ -699,6 +702,13 @@ RTMP 交握|Handshake|C0/C1、S0/S1/S2 與 C2 建立 RTMP 會話的起點。|C0/
 切換虛擬位元|Toggle a virtual bit|線圈是布林值。這次只在模擬流程中切換一個示意狀態。|A coil is a Boolean value. Only an illustrative state changes in this simulation.
 收到例外|Read an exception|不合法的資料位址會回傳例外功能碼和錯誤類型。|An unsupported data address returns an exception function code and a reason.
 辨識安全邊界|Identify the security boundary|把傳統工控通訊限制在授權區域；不要依賴未具備的內建身分驗證。|Limit classic industrial traffic to authorized zones; do not rely on authentication the protocol does not provide.`);
+
+  add('erspan','base','ERSPAN','封裝式遠端交換埠分析|Encapsulated Remote Switched Port Analyzer','3','不使用 TCP／UDP 埠|No TCP/UDP port','GRE / IPv4 (IP 47)','Cisco ERSPAN Configuration Guide','交換器複製選定流量，把副本封裝後送到遠端分析器；原始訊框仍走原路。本課用 ERSPAN Type II 示範，不會送出真實封包。|The switch wraps a copy of selected traffic and sends it to a remote analyzer. The original frame keeps its path. This Type II lesson sends no real packets.',`
+轉送原始訊框|Forward the original|用戶端的 Ethernet 訊框經交換器送到業務伺服器。留意綠色實線：原始流量不會改道到分析器。|The client Ethernet frame reaches the production server through the switch. Follow the solid green path: the original is not redirected to the analyzer.
+建立鏡像副本|Make a mirror copy|本例監看來源埠的入站流量；交換器在本機複製符合條件的訊框。複製不是另一筆線上封包。|This session monitors ingress on the source port. The switch makes a local copy of matching frames; copying does not send a separate packet yet.
+GRE 封裝與路由|Encapsulate and route|副本依序加上 ERSPAN Type II、GRE 與外層 IPv4。路由器看外層目的 IP，不看內層 MAC；GRE 是 IP 協定號 47，不是埠 47。|The copy is wrapped in ERSPAN Type II, GRE and outer IPv4. The router forwards by the outer destination IP, not the inner MAC. GRE is IP protocol 47, not port 47.
+解封並分析|Decapsulate and inspect|分析器移除外層 IP、GRE 與 ERSPAN 標頭，讀取複製的 Ethernet 訊框。比較第 1、3 筆的內層 MAC 與 IP；此步不會回送確認。|The analyzer removes the outer IP, GRE and ERSPAN headers to inspect the copied Ethernet frame. Compare the inner MAC and IP in rows 1 and 3. There is no acknowledgement.
+鏡像遺失不等於業務中斷|Lose the copy, not the original|新一筆原始流量抵達，但 GRE 副本途中遺失。若收不到鏡像，分別查外層路由、ACL 是否放行 GRE、封裝後 MTU，以及兩端 ERSPAN 類型。|The next original arrives, but its GRE copy drops in transit. If mirrors go missing, check outer IP routing, whether ACLs permit GRE, encapsulated MTU and ERSPAN type compatibility.`);
 })(globalThis.ExplorerCatalog);
 </script>
 <script>
@@ -743,7 +753,17 @@ globalThis.ExplorerFlows = {
   "reverse": [443,[["client","Client","192.168.1.10"],["web","Reverse Proxy","203.0.113.10"],["app","App Server","10.0.0.20:8080"]],[[0,"client","web",0,"192.168.1.10","203.0.113.10","TCP","SYN","52390 → 443  [SYN] Seq=0","66 B","green",0],[0,"web","client",17,"203.0.113.10","192.168.1.10","TCP","SYN-ACK","443 → 52390  [SYN, ACK] Seq=0 Ack=1","66 B","green",0],[0,"client","web",34,"192.168.1.10","203.0.113.10","TCP","ACK","52390 → 443  [ACK] Seq=1 Ack=1","60 B","green",0],[0,"client","web",34,"192.168.1.10","203.0.113.10","TLSv1.3","CLIENT HELLO","ClientHello","571 B","teal",0],[0,"web","client",52,"203.0.113.10","192.168.1.10","TLSv1.3","SERVER HELLO","ServerHello","2.9 KB","teal",0],[0,"client","web",69,"192.168.1.10","203.0.113.10","TLSv1.3","FINISHED","Finished","118 B","teal",0],[1,"client","web",69,"192.168.1.10","203.0.113.10","TLSv1.3","APP DATA","Application Data","486 B","amber",0],[2,"web","app",87,"10.0.0.10","10.0.0.20","TCP","SYN","45110 → 8080  [SYN] Seq=0","74 B","green",0],[2,"app","web",88,"10.0.0.20","10.0.0.10","TCP","SYN-ACK","8080 → 45110  [SYN, ACK] Seq=0 Ack=1","74 B","green",0],[2,"web","app",89,"10.0.0.10","10.0.0.20","TCP","ACK","45110 → 8080  [ACK] Seq=1 Ack=1","66 B","green",0],[2,"web","app",89,"10.0.0.10","10.0.0.20","HTTP","GET","GET / HTTP/1.1","533 B","amber",0],[3,"app","web",93,"10.0.0.20","10.0.0.10","HTTP","200 OK","HTTP/1.1 200 OK","12.9 KB","violet",0],[4,"web","client",94,"203.0.113.10","192.168.1.10","TLSv1.3","APP DATA","Application Data","12.8 KB","violet",0]]],
   "wireguard": [51820,[["client","Client","192.168.1.10"],["relay","VPN Server","192.0.2.51"],["web","www.example.com","203.0.113.10"]],[[1,"client","relay",0,"192.168.1.10","192.0.2.51","WireGuard","INITIATION","WireGuard · INITIATION","190 B","teal",0],[1,"relay","client",16,"192.0.2.51","192.168.1.10","WireGuard","RESPONSE","WireGuard · RESPONSE","134 B","teal",0],[2,"client","relay",31,"192.168.1.10","192.0.2.51","WireGuard","WireGuard data","WireGuard data","138 B","teal",0],[3,"relay","web",46,"192.0.2.51","203.0.113.10","TCP","SYN","52344 → 443  [SYN] Seq=0","66 B","green",0],[3,"web","relay",56,"203.0.113.10","192.0.2.51","TCP","SYN-ACK","443 → 52344  [SYN, ACK] Seq=0 Ack=1","66 B","green",0],[4,"relay","client",66,"192.0.2.51","192.168.1.10","WireGuard","WireGuard data","WireGuard data","138 B","teal",0],[5,"client","relay",25031,"192.168.1.10","192.0.2.51","WireGuard","KEEPALIVE","WireGuard · KEEPALIVE","74 B","slate",0]]],
   "ipsec": [500,[["client","Client","192.168.1.10"],["relay","VPN Gateway","192.0.2.51"],["web","www.example.com","203.0.113.10"]],[[0,"client","relay",0,"192.168.1.10","192.0.2.51","ISAKMP","IKE_SA_INIT","ISAKMP · IKE_SA_INIT","242 B","amber",0],[0,"relay","client",17,"192.0.2.51","192.168.1.10","ISAKMP","IKE_SA_INIT","ISAKMP · IKE_SA_INIT","242 B","amber",0],[2,"client","relay",34,"192.168.1.10","192.0.2.51","ISAKMP","IKE_AUTH","ISAKMP · IKE_AUTH","1230 B","amber",0],[2,"relay","client",52,"192.0.2.51","192.168.1.10","ISAKMP","IKE_AUTH","ISAKMP · IKE_AUTH","1182 B","amber",0],[3,"client","relay",70,"192.168.1.10","192.0.2.51","ESP","ESP","ESP","130 B","teal",0],[4,"relay","web",85,"192.0.2.51","203.0.113.10","TCP","SYN","52344 → 443  [SYN] Seq=0","66 B","green",0],[4,"web","relay",95,"203.0.113.10","192.0.2.51","TCP","SYN-ACK","443 → 52344  [SYN, ACK] Seq=0 Ack=1","66 B","green",0],[4,"relay","client",105,"192.0.2.51","192.168.1.10","ESP","ESP","ESP","130 B","teal",0]]],
-  "modbus": [502,[["client","Client","192.168.1.10"],["lan","PLC","192.168.1.20"]],[[0,"client","lan",0,"192.168.1.10","192.168.1.20","TCP","SYN","51874 → 502  [SYN] Seq=0","66 B","green",0],[0,"lan","client",1,"192.168.1.20","192.168.1.10","TCP","SYN-ACK","502 → 51874  [SYN, ACK] Seq=0 Ack=1","66 B","green",0],[0,"client","lan",2,"192.168.1.10","192.168.1.20","TCP","ACK","51874 → 502  [ACK] Seq=1 Ack=1","60 B","green",0],[1,"client","lan",2,"192.168.1.10","192.168.1.20","Modbus/TCP","READ","Request · Read Holding Registers","66 B","amber",0],[1,"lan","client",5,"192.168.1.20","192.168.1.10","Modbus/TCP","VALUES","Response · VALUES","71 B","violet",0],[2,"client","lan",3000,"192.168.1.10","192.168.1.20","Modbus/TCP","WRITE","Request · Simulated register change","66 B","amber",0],[2,"lan","client",3002,"192.168.1.20","192.168.1.10","Modbus/TCP","DONE","Response · DONE","66 B","violet",0],[3,"client","lan",5000,"192.168.1.10","192.168.1.20","Modbus/TCP","COIL ON","Request · Simulated coil change","66 B","amber",0],[3,"lan","client",5002,"192.168.1.20","192.168.1.10","Modbus/TCP","DONE","Response · DONE","66 B","violet",0],[4,"client","lan",7000,"192.168.1.10","192.168.1.20","Modbus/TCP","READ","Request · Read Holding Registers","66 B","amber",0],[4,"lan","client",7002,"192.168.1.20","192.168.1.10","Modbus/TCP","EXCEPTION","Exception · Illegal Data Address","63 B","violet",0]]]
+  "modbus": [502,[["client","Client","192.168.1.10"],["lan","PLC","192.168.1.20"]],[[0,"client","lan",0,"192.168.1.10","192.168.1.20","TCP","SYN","51874 → 502  [SYN] Seq=0","66 B","green",0],[0,"lan","client",1,"192.168.1.20","192.168.1.10","TCP","SYN-ACK","502 → 51874  [SYN, ACK] Seq=0 Ack=1","66 B","green",0],[0,"client","lan",2,"192.168.1.10","192.168.1.20","TCP","ACK","51874 → 502  [ACK] Seq=1 Ack=1","60 B","green",0],[1,"client","lan",2,"192.168.1.10","192.168.1.20","Modbus/TCP","READ","Request · Read Holding Registers","66 B","amber",0],[1,"lan","client",5,"192.168.1.20","192.168.1.10","Modbus/TCP","VALUES","Response · VALUES","71 B","violet",0],[2,"client","lan",3000,"192.168.1.10","192.168.1.20","Modbus/TCP","WRITE","Request · Simulated register change","66 B","amber",0],[2,"lan","client",3002,"192.168.1.20","192.168.1.10","Modbus/TCP","DONE","Response · DONE","66 B","violet",0],[3,"client","lan",5000,"192.168.1.10","192.168.1.20","Modbus/TCP","COIL ON","Request · Simulated coil change","66 B","amber",0],[3,"lan","client",5002,"192.168.1.20","192.168.1.10","Modbus/TCP","DONE","Response · DONE","66 B","violet",0],[4,"client","lan",7000,"192.168.1.10","192.168.1.20","Modbus/TCP","READ","Request · Read Holding Registers","66 B","amber",0],[4,"lan","client",7002,"192.168.1.20","192.168.1.10","Modbus/TCP","EXCEPTION","Exception · Illegal Data Address","63 B","violet",0]]],
+  "erspan": [null,[
+    ['client','Client','192.0.2.10'], ['switch','Source switch','198.51.100.10'],
+    ['lan','Production server','192.0.2.20'], ['router','Router',''], ['analyzer','Analyzer','203.0.113.50']
+  ],[
+    [0,'client','switch',0,'192.0.2.10','192.0.2.20','Ethernet','Original ingress','Original Ethernet frame enters the source switch','60 B','green',0],
+    [0,'switch','lan',1,'192.0.2.10','192.0.2.20','Ethernet','Original forwarded','Same original Ethernet frame reaches the production server','60 B','green',0],
+    [2,'switch','analyzer',2,'198.51.100.10','203.0.113.50','ERSPAN','GRE mirror','ERSPAN Type II · Session ID 7 · GRE protocol 47','110 B','violet',0],
+    [4,'switch','lan',1000,'192.0.2.10','192.0.2.20','Ethernet','Original forwarded','Next original frame reaches the production server','60 B','green',0],
+    [4,'switch','analyzer',1001,'198.51.100.10','203.0.113.50','ERSPAN','GRE mirror','ERSPAN Type II · Mirror copy lost during transit','110 B','violet',1]
+  ]]
 };
 </script>
 <script>
@@ -765,13 +785,13 @@ globalThis.ExplorerFlows = {
     hosting:['代管業者路由器','Hosting Router','AS 64511','router'], app:['應用程式伺服器','App Server','10.0.0.20','server'],
     switch:['交換器','Switch','8 ports','switch'], stb:['電視盒','TV Box','192.168.1.30','display'],
     bng:['存取伺服器','Access Server','198.51.100.1','rack'], mx:['郵件伺服器','Mail Server','198.51.100.25','mail'],
-    remote:['對方的路由器','Peer router','198.51.100.200','router']
+    remote:['對方的路由器','Peer router','198.51.100.200','router'], analyzer:['分析器','Analyzer','','laptop']
   };
   const names = {
     'SIP Server':'SIP 伺服器', 'Their Laptop':'對方的筆記型電腦', 'Access Point':'無線基地台', 'Home Router':'家用路由器',
     'Hotel Router':'旅館路由器', 'Reverse Proxy':'反向代理', 'SOCKS Proxy':'SOCKS 代理', 'VPN Gateway':'VPN 閘道',
     'Media Server':'媒體伺服器', 'NTP Server':'NTP 伺服器', 'Time Server':'時間伺服器', 'RADIUS Server':'RADIUS 伺服器',
-    'PLC':'虛擬 PLC', 'File Server':'檔案伺服器', 'NAS':'NAS'
+    'PLC':'虛擬 PLC', 'File Server':'檔案伺服器', 'NAS':'NAS', 'Source switch':'來源交換器', 'Production server':'業務伺服器'
   };
   const iconOverride = {sip:{relay:'mail'}, webrtc:{relay:'rack'}, rtmp:{web:'display'}, smtp:{web:'mail'}, pop3:{web:'mail'}, imap:{web:'mail'}, radius:{lan:'shield'}, modbus:{lan:'plc'}};
   const actorsFor = (id, raw) => Object.fromEntries(raw.map(([key,en,address])=>[key,{
@@ -1022,9 +1042,36 @@ globalThis.ExplorerFlows = {
     const a=mac(p.src,p.from), b=mac(p.dst,p.to);
     return part('Ethernet II',[...b,...a,...u16(type)],[field('Destination MAC',0,6,macText(b)),field('Source MAC',6,6,macText(a)),field('EtherType',12,2,hex(type,4))],'slate');
   }
+  function ipv4(p,a,b,proto,upper,length) {
+    const ttl=readNumber(p.info,'TTL',p.from==='client'?128:64), id=0x2070+p.index;
+    const buf=[0x45,0,...u16(20+length),...u16(id),0x40,0,ttl,proto,0,0,...a,...b];
+    const cs=checksum(buf); buf.splice(10,2,...u16(cs));
+    return part('IPv4',buf,[field('Version / header size',0,1,'4 / 20 B'),field('DSCP / ECN',1,1,'0 / 0'),field('Total length',2,2,`${20+length} B`),field('Identification',4,2,hex(id,4)),field('Flags',6,2,'0x4000 · DF'),field('TTL',8,1,String(ttl)),field('Protocol',9,1,`${proto} · ${upper}`),field('Header checksum',10,2,hex(cs,4)),field('Source IP',12,4,a.join('.')),field('Destination IP',16,4,b.join('.'))],'blue');
+  }
+  function erspanLayers(p) {
+    const second=p.step===4, index=Number(second);
+    const original={...p,from:'client',to:'lan',src:'192.0.2.10',dst:'192.0.2.20',proto:'UDP',info:'49152 → 50000',index};
+    const payload=part('Payload',mask(18),[field('Unmodeled payload',0,18,'—')],'violet');
+    const a=v4(original.src), b=v4(original.dst);
+    const udp=transport(original,payload,false,[a,b]).part;
+    const frame=[ethernet(original,0x0800),ipv4(original,a,b,17,'UDP',udp.bytes.length+payload.bytes.length),udp,payload];
+    if(p.proto!=='ERSPAN')return frame;
+
+    // Untagged Type II example; the inner frame does not carry its original FCS.
+    const gre=part('GRE',[0x10,0,...u16(0x88be),...u32(index+1)],[
+      field('Flags',0,2,'0x1000 · S=1, Ver=0'),field('Protocol type',2,2,'0x88be · ERSPAN'),field('Sequence',4,4,String(index+1))
+    ],'teal');
+    const span=part('ERSPAN Type II',[...u16(0x1064),...u16(7),...u32(3)],[
+      field('Version / VLAN',0,2,'1 / 100'),field('CoS / En / T',2,1,'0 / 0 / 0'),field('Session ID',2,2,'7'),field('Index',4,4,'3')
+    ],'violet');
+    const length=[gre,span,...frame].reduce((n,l)=>n+l.bytes.length,0);
+    const rename=(l,prefix)=>({...l,name:`${prefix} ${l.name}`});
+    return [rename(ethernet({...p,to:'router'},0x0800),'Outer'),rename(ipv4(p,v4(p.src),v4(p.dst),47,'GRE',length),'Outer'),gre,span,...frame.map(l=>rename(l,'Inner'))];
+  }
   function decode(p) {
-    const app=upper(p), layers=[];
-    if(p.proto==='802.11') layers.push(app);
+    const app=p.lesson==='erspan'?null:upper(p), layers=[];
+    if(p.lesson==='erspan') layers.push(...erspanLayers(p));
+    else if(p.proto==='802.11') layers.push(app);
     else if(/^(ARP|EAP|PPP)/.test(p.proto)) {
       const type=p.proto==='ARP'?0x0806:p.proto==='PPPoED'?0x8863:p.proto.startsWith('PPP')?0x8864:0x888e;
       layers.push(ethernet(p,type),app);
@@ -1036,12 +1083,7 @@ globalThis.ExplorerFlows = {
       layers.push(ethernet(p,isV6?0x86dd:0x0800));
       if(isV6) {
         layers.push(part('IPv6',[0x60,0,0,0,...u16(length),t.proto,255,...a,...b],[field('Version',0,1,'6'),field('Payload length',4,2,`${length} B`),field('Next header',6,1,String(t.proto)),field('Hop limit',7,1,'255'),field('Source IP',8,16,p.src),field('Destination IP',24,16,p.dst)],'blue'));
-      } else {
-        const ttl=readNumber(p.info,'TTL',p.from==='client'?128:64), id=0x2070+p.index;
-        const buf=[0x45,0,...u16(20+length),...u16(id),0x40,0,ttl,t.proto,0,0,...a,...b];
-        const cs=checksum(buf); buf.splice(10,2,...u16(cs));
-        layers.push(part('IPv4',buf,[field('Version / header size',0,1,'4 / 20 B'),field('DSCP / ECN',1,1,'0 / 0'),field('Total length',2,2,`${20+length} B`),field('Identification',4,2,hex(id,4)),field('Flags',6,2,'0x4000 · DF'),field('TTL',8,1,String(ttl)),field('Protocol',9,1,`${t.proto} · ${t.part?.name||p.proto}`),field('Header checksum',10,2,hex(cs,4)),field('Source IP',12,4,a.join('.')),field('Destination IP',16,4,b.join('.'))],'blue'));
-      }
+      } else layers.push(ipv4(p,a,b,t.proto,t.part?.name||p.proto,length));
       if(t.part)layers.push(t.part);
       if(app)layers.push(app);
     }
@@ -1201,7 +1243,7 @@ globalThis.ExplorerFlows = {
   const {device,icon}=root.ExplorerArt;
   const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const clock=ms=>`${(ms/1000).toFixed(3)}s`;
-  const local = new Set(['rtsp','ipv6','dhcp','ethernet','wifi','wpa3','radius','smb','modbus','igmp','pppoe','portal']);
+  const local = new Set(['rtsp','ipv6','dhcp','ethernet','wifi','wpa3','radius','smb','modbus','igmp','pppoe','portal','erspan']);
   const radio = new Set(['wifi','wpa3','radius']);
   const peers=new Set(['sip','webrtc']);
   function topology(lesson, small) {
@@ -1211,7 +1253,11 @@ globalThis.ExplorerFlows = {
     const map={}, edges=[];
     const add=(node,x,y)=>{if(scene[node])map[node]=[x,y];};
     const edge=(a,b)=>{if(a!==b&&map[a]&&map[b]&&!edges.some(e=>e.includes(a)&&e.includes(b)))edges.push([a,b]);};
-    if(id==='http'||id==='https'||id==='doh'||id==='dns'||id==='dnssec') {
+    if(id==='erspan') {
+      add('client',.16,.29); add('switch',.42,.29); add('lan',.84,.29);
+      add('router',.70,.69); add('analyzer',.89,.69);
+      edge('client','switch'); edge('switch','lan'); edge('switch','router'); edge('router','analyzer');
+    } else if(id==='http'||id==='https'||id==='doh'||id==='dns'||id==='dnssec') {
       add('client',.20,.69); add('router',.45,.59); add('internet',.72,.77);
       add('dns',small?.55:.74,small?.35:.32); add('web',small?.83:.88,small?.36:.34);
       add('root',.23,.32); add('tld',small?.50:.52,.25); add('auth',.84,.50);
@@ -1293,7 +1339,11 @@ globalThis.ExplorerFlows = {
   }
   function network(lesson,layout,txt,t) {
     const {w,h,small,scene,edges,names,size,coords}=layout;
-    const links=edges.map(([a,b])=>`<path class="link" d="${roundPath(linkPoints(coords[a],coords[b]))}"/>`).join('');
+    const erspan=lesson.id==='erspan';
+    const links=edges.map(([a,b])=>{
+      const kind=erspan?(b==='router'||b==='analyzer'?' mirror-link c-violet':' original-link c-green'):'';
+      return `<path class="link${kind}" d="${roundPath(linkPoints(coords[a],coords[b]))}"/>`;
+    }).join('');
     const nodes=names.map(n=>{
       const a=scene[n],[x,y]=coords[n];
       const label=txt(a.title), lines=splitLabel(label,small?15:22);
@@ -1308,8 +1358,10 @@ globalThis.ExplorerFlows = {
       const ellipse=`<ellipse class="node-endpoint" cx="${x}" cy="${y+size*.33}" rx="${size*.48}" ry="${size*.19}"/>`;
       return `<g data-node="${esc(n)}"><title>${esc(label+' '+address)}</title>${ellipse}${device(a.icon,x,y,size)}<text class="node-label" text-anchor="middle" x="${textX}" y="${titleAt}">${lines.map((v,i)=>`<tspan x="${textX}" dy="${i?lineHeight:0}">${esc(v)}</tspan>`).join('')}</text>${address?`<text class="node-address" text-anchor="middle" x="${textX}" y="${titleAt+lineHeight*lines.length}">${esc(address)}</text>`:''}</g>`;
     }).join('');
-    const desc=names.map(n=>txt(scene[n].title)).join(' · ');
-    return `<svg class="network-svg${small?' is-compact':''}" viewBox="0 0 ${w} ${h}" role="img" aria-labelledby="network-title network-description" focusable="false"><title id="network-title">${esc(lesson.name+' · '+t('network'))}</title><desc id="network-description">${esc(desc)}</desc><g class="network-world"><g class="topology-links">${links}</g><g class="network-tracks" aria-hidden="true"></g>${nodes}<g class="network-tokens" aria-hidden="true"></g></g></svg>`;
+    const title=n=>txt(scene[n].title);
+    const desc=erspan?`${t('erspanOriginal')}: ${['client','switch','lan'].map(title).join(' → ')}. ${t('erspanMirror')}: ${['switch','router','analyzer'].map(title).join(' → ')}.`:names.map(title).join(' · ');
+    const key=erspan?`<g class="erspan-key" aria-hidden="true"><path class="link original-link c-green" d="M12 17h20"/><text x="39" y="21">${esc(t('erspanOriginal'))}</text><path class="link mirror-link c-violet" d="M145 17h20"/><text x="172" y="21">${esc(t('erspanMirror'))}</text></g>`:'';
+    return `<svg class="network-svg${small?' is-compact':''}" viewBox="0 0 ${w} ${h}" role="img" aria-labelledby="network-title network-description" focusable="false"><title id="network-title">${esc(lesson.name+' · '+t('network'))}</title><desc id="network-description">${esc(desc)}</desc><g class="network-world"><g class="topology-links">${links}</g><g class="network-tracks" aria-hidden="true"></g>${nodes}<g class="network-tokens" aria-hidden="true"></g></g>${key}</svg>`;
   }
   function networkFlight(layout,packet) {
     const {coords,edges,size}=layout;
@@ -1368,6 +1420,10 @@ globalThis.ExplorerFlows = {
     play:'播放', pause:'暫停', resume:'續播', replay:'重播', single:'單步', next:'下一步', previous:'上一步', reset:'傳回總覽', speed:'播放速度', close:'關閉',
     osiPrimary:'主要 OSI 層級', osiLevel:'OSI 第 {n} 層', osiTeaching:'這是目前課程的主要 OSI 層級，封包可包含多層標頭。',
     focusView:'聚焦：播放時局部放大', focusShort:'聚焦',
+    erspanOriginal:'原始訊框', erspanMirror:'GRE 鏡像副本', erspanScope:'鏡像範圍', erspanTypes:'ERSPAN 類型',
+    erspanScopeNote:'SPAN：同機鏡像埠。RSPAN：專用二層 VLAN。ERSPAN：跨三層 IP 網路。',
+    erspanTypesNote:'Type I／II：0x88BE。I 無 ERSPAN 標頭；II 含 Session ID。Type III：0x22EB，含時間戳。',
+    erspanSecurityNote:'GRE 封裝不會加密副本；只應在受控的監控網路傳輸。',
     wireTime:'封包時間', wireTimeNote:'範例封包的相對時間，不隨動畫播放倍率改變。',
     ready:'待播放', reading:'閱讀步驟', transit:'傳送中', arrived:'已抵達', dropped:'途中遺失', paused:'已暫停', stepDone:'本步結束',
     playStep:'播放本步', replayStep:'重播本步', playStepTip:'只播放目前這個步驟，結束後停留；按主播放鍵可接續後續步驟。',
@@ -1389,6 +1445,10 @@ globalThis.ExplorerFlows = {
     play:'Play', pause:'Pause', resume:'Resume', replay:'Replay', single:'Step', next:'Next step', previous:'Previous step', reset:'Back to overview', speed:'Playback speed', close:'Close',
     osiPrimary:'Primary OSI layer', osiLevel:'OSI layer {n}', osiTeaching:'This is the primary OSI layer for the lesson. Packets can contain headers from multiple layers.',
     focusView:'Focus: Zoom in during playback', focusShort:'Focus',
+    erspanOriginal:'Original frame', erspanMirror:'GRE mirror copy', erspanScope:'Mirroring scope', erspanTypes:'ERSPAN types',
+    erspanScopeNote:'SPAN: a local monitor port. RSPAN: a dedicated Layer 2 VLAN across switches. ERSPAN: a routed IP network.',
+    erspanTypesNote:'Types I and II both use GRE type 0x88BE. I has no ERSPAN header; II has a Session ID. III uses 0x22EB and adds a timestamp.',
+    erspanSecurityNote:'GRE does not encrypt the copy. Send it only across a controlled monitoring network.',
     wireTime:'Wire time', wireTimeNote:'Relative time in the packet sample; playback speed does not change it.',
     ready:'Ready', reading:'Read the step', transit:'In transit', arrived:'Arrived', dropped:'Dropped in transit', paused:'Paused', stepDone:'Step finished',
     playStep:'Play this step', replayStep:'Replay step', playStepTip:'Play only the current step and stop at the end. The main Play button continues through the lesson.',
@@ -1401,6 +1461,7 @@ globalThis.ExplorerFlows = {
     alternateLesson:'Lessons are shown in English.', viewHelp:'Select a packet row or sequence arrow to inspect its layers.', fromTo:'Endpoints', dataFormat:'Data format', methods:'Common methods', securityHeading:'Security'
   };
   const fieldTw={'Transaction ID':'交易 ID','Flags':'旗標','Questions':'問題數','Answers':'回覆數','Authority':'權威記錄數','Additional':'額外記錄數','Question':'問題','Answer record':'回覆記錄','Authority record':'權威記錄','Hardware type':'硬體類型','Operation':'作業','Sender MAC':'傳送者 MAC','Sender IP':'傳送者 IP','Target MAC':'目標 MAC','Target IP':'目標 IP','Destination MAC':'目的 MAC','Source MAC':'來源 MAC','EtherType':'乙太類型','Source port':'來源連接埠','Destination port':'目的連接埠','Length':'長度','Checksum':'總和檢查碼','Sequence':'序號','Acknowledgement':'確認序號','Header size':'標頭長度','Window':'接收視窗','Options':'選項','Version':'版本','Version / header size':'版本／標頭長度','DSCP / ECN':'DSCP／ECN','Total length':'總長度','Identification':'識別碼','TTL':'存活時間 TTL','Protocol':'上層協定','Header checksum':'標頭總和檢查碼','Source IP':'來源 IP','Destination IP':'目的 IP','Request line':'請求列','Status line':'狀態列','Headers':'標頭','Unmodeled payload':'未建模資料','Content type':'內容類型','Legacy version':'傳統版本欄位','Type':'類型','Code':'代碼','Message body':'訊息本文','Group':'多播群組','Version / mode':'版本／模式','Stratum':'層級','Poll':'輪詢','Transmit timestamp':'發送時間戳','Marker':'標記','Message type':'訊息類型','AS number':'AS 編號','Hold time':'維持時間','Client address':'用戶端位址','Your address':'分配位址','Client MAC':'用戶端 MAC','Identifier':'識別碼','Authenticator':'驗證資料','Attributes':'屬性','EAP code':'EAP 代碼','Frame control':'訊框控制','Frame body':'訊框內容','Receiver':'接收端','Transmitter':'發送端','Version / type':'版本／類型','Session ID':'會話 ID','Protocol ID':'協定 ID','Unit ID':'單元 ID','Function':'功能','Command / method':'方法／命令','Endpoint':'端點','Sender index':'發送端索引','Peer index':'對端索引','Counter':'計數器','Header form':'標頭形式','Payload length':'資料長度','Next header':'下一標頭','Hop limit':'躍點上限','Minimum frame padding':'最小訊框填充','Payload type':'資料類型','Timestamp':'時間戳','Magic cookie':'魔術值','Message length':'訊息長度','FIN / opcode':'FIN／操作碼','Mask / length':'遮罩／長度','Masking key':'遮罩金鑰'};
+  Object.assign(fieldTw,{'Protocol type':'協定類型','Version / VLAN':'版本／VLAN','CoS / En / T':'優先等級／封裝／截斷旗標','Index':'埠索引'});
   const locales=[
     ['en','EN','English'], ['es','ES','Español'], ['pt','PT','Português'], ['fr','FR','Français'], ['it','IT','Italiano'], ['de','DE','Deutsch'], ['nl','NL','Nederlands'], ['pl','PL','Polski'], ['sq','SQ','Shqip'], ['tr','TR','Türkçe'], ['id','ID','Bahasa Indonesia'], ['vi','VI','Tiếng Việt'], ['el','EL','Ελληνικά'], ['uk','UA','Українська'], ['ru','RU','Русский'], ['cn','简','简体中文'], ['tw','TW','繁體中文'], ['ja','JA','日本語'], ['ko','KO','한국어'], ['hi','HI','हिन्दी'], ['ar','AR','العربية'], ['he','HE','עברית']
   ];
@@ -1488,6 +1549,13 @@ globalThis.ExplorerSimplified = {
   "OSI 第 {n} 層": "OSI 第 {n} 层",
   "這是目前課程的主要 OSI 層級，封包可包含多層標頭。": "这是目前课程的主要 OSI 层级，数据包可包含多层标头。",
   "聚焦：播放時局部放大": "聚焦：播放时局部放大",
+  "原始訊框": "原始帧",
+  "GRE 鏡像副本": "GRE 镜像副本",
+  "鏡像範圍": "镜像范围",
+  "ERSPAN 類型": "ERSPAN 类型",
+  "SPAN：同機鏡像埠。RSPAN：專用二層 VLAN。ERSPAN：跨三層 IP 網路。": "SPAN：同机镜像端口。RSPAN：专用二层 VLAN。ERSPAN：跨三层 IP 网络。",
+  "Type I／II：0x88BE。I 無 ERSPAN 標頭；II 含 Session ID。Type III：0x22EB，含時間戳。": "Type I／II：0x88BE。I 无 ERSPAN 标头；II 含 Session ID。Type III：0x22EB，含时间戳。",
+  "GRE 封裝不會加密副本；只應在受控的監控網路傳輸。": "GRE 封装不会加密副本；只应在受控的监控网络传输。",
   "封包時間": "数据包时间",
   "範例封包的相對時間，不隨動畫播放倍率改變。": "范例数据包的相对时间，不随动画播放倍率改变。",
   "閱讀步驟": "阅读步骤",
@@ -1614,6 +1682,9 @@ globalThis.ExplorerSimplified = {
   "FIN／操作碼": "FIN／操作码",
   "遮罩／長度": "遮罩／长度",
   "遮罩金鑰": "遮罩密钥",
+  "協定類型": "协议类型",
+  "優先等級／封裝／截斷旗標": "优先等级／封装／截断旗标",
+  "埠索引": "端口索引",
   "超文字傳輸協定": "超文本传输协议",
   "用戶端以方法和網址指明需要的資源，伺服器以狀態碼、標頭及選用的本文回答。本課以可閱讀的 HTTP/1.1 封包展示一次完整瀏覽。": "客户端以方法和网址指明需要的资源，服务器以状态码、标头及选用的本文回答。本课以可阅读的 HTTP/1.1 数据包展示一次完整浏览。",
   "準備請求": "准备请求",
@@ -2147,6 +2218,21 @@ globalThis.ExplorerSimplified = {
   "辨識安全邊界": "辨识安全边界",
   "把傳統工控通訊限制在授權區域；不要依賴未具備的內建身分驗證。": "把传统工控通信限制在授权区域；不要依赖未具备的内置身分验证。",
   "虛擬 PLC": "虚拟 PLC",
+  "封裝式遠端交換埠分析": "封装式远程交换端口分析",
+  "交換器複製選定流量，把副本封裝後送到遠端分析器；原始訊框仍走原路。本課用 ERSPAN Type II 示範，不會送出真實封包。": "交换器拷贝选定流量，把副本封装后送到远程分析器；原始帧仍走原路。本课用 ERSPAN Type II 示范，不会送出真实数据包。",
+  "不使用 TCP／UDP 埠": "不使用 TCP／UDP 端口",
+  "轉送原始訊框": "转送原始帧",
+  "用戶端的 Ethernet 訊框經交換器送到業務伺服器。留意綠色實線：原始流量不會改道到分析器。": "客户端的 Ethernet 帧经交换器送到业务服务器。留意绿色实线：原始流量不会改道到分析器。",
+  "建立鏡像副本": "创建镜像副本",
+  "本例監看來源埠的入站流量；交換器在本機複製符合條件的訊框。複製不是另一筆線上封包。": "本例监看来源端口的入站流量；交换器在本机拷贝符合条件的帧。拷贝不是另一笔在线数据包。",
+  "GRE 封裝與路由": "GRE 封装与路由",
+  "副本依序加上 ERSPAN Type II、GRE 與外層 IPv4。路由器看外層目的 IP，不看內層 MAC；GRE 是 IP 協定號 47，不是埠 47。": "副本依序加上 ERSPAN Type II、GRE 与外层 IPv4。路由器看外层目的 IP，不看内层 MAC；GRE 是 IP 协议号 47，不是端口 47。",
+  "解封並分析": "解封并分析",
+  "分析器移除外層 IP、GRE 與 ERSPAN 標頭，讀取複製的 Ethernet 訊框。比較第 1、3 筆的內層 MAC 與 IP；此步不會回送確認。": "分析器移除外层 IP、GRE 与 ERSPAN 标头，读取拷贝的 Ethernet 帧。比较第 1、3 笔的内层 MAC 与 IP；此步不会回送确认。",
+  "鏡像遺失不等於業務中斷": "镜像遗失不等于业务中断",
+  "新一筆原始流量抵達，但 GRE 副本途中遺失。若收不到鏡像，分別查外層路由、ACL 是否放行 GRE、封裝後 MTU，以及兩端 ERSPAN 類型。": "新一笔原始流量抵达，但 GRE 副本途中遗失。若收不到镜像，分别查外层路由、ACL 是否放行 GRE、封装后 MTU，以及两端 ERSPAN 类型。",
+  "來源交換器": "来源交换器",
+  "業務伺服器": "业务服务器",
   "文字標頭＋選用本文": "文本标头＋选用本文"
 };
 </script>
@@ -2286,6 +2372,7 @@ globalThis.ExplorerSimplified = {
   }
   const officialLink={rtmp:'https://rtmp.veriskope.com/docs/spec/',smb:'https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/',wireguard:'https://www.wireguard.com/protocol/',modbus:'https://www.modbus.org/modbus-specifications'};
   function reference(l) {
+    if(l.id==='erspan')return `<a href="https://www.cisco.com/c/en/us/td/docs/IIOT/switches/ie35xx/sw-config-guide/17-17/b_ie3500_1717-cg/m-erspan.html" target="_blank" rel="noopener noreferrer">${esc(l.reference)}</a><br><a href="https://datatracker.ietf.org/doc/html/draft-foschiano-erspan-03" target="_blank" rel="noopener noreferrer">ERSPAN Internet-Draft</a>`;
     const nums=[...l.reference.matchAll(/\b\d{4}\b/g)].map(m=>m[0]);
     const href=officialLink[l.id]||(l.reference.startsWith('IEEE')?'https://standards.ieee.org/':null);
     if(href)return `<a href="${href}" target="_blank" rel="noopener noreferrer">${esc(l.reference)}</a>`;
@@ -2298,7 +2385,8 @@ globalThis.ExplorerSimplified = {
     $('overview-heading').textContent=t(step?'details':'overview');$('to-overview').hidden=!step;
     const basics=meta('osiPrimary',esc(t('l'+l.layer)))+meta('port',esc(l.port.includes('|')?txt({tw:l.port.split('|')[0],en:l.port.split('|')[1]}):l.port),true)+meta('transport',esc(l.transport),true);
     const http=l.id==='http'?meta('dataFormat',isChinese()?esc(txt({tw:'文字標頭＋選用本文',en:'Text headers + optional body'})):'Text headers + optional body')+meta('methods','GET, POST, PUT, DELETE, HEAD',true):'';
-    const plus=l.id==='https'?meta('securityHeading','TLS 1.3',true):'';
+    const plus=l.id==='https'?meta('securityHeading','TLS 1.3',true):l.id==='erspan'?
+      meta('erspanScope',esc(t('erspanScopeNote')))+meta('erspanTypes',esc(t('erspanTypesNote')))+meta('securityHeading',esc(t('erspanSecurityNote'))):'';
     const u=step?`<span class="step-indicator">${esc(t('step'))} ${i+1} / ${l.steps.length}</span><div class="overview-title"><h3 class="step-title">${esc(txt(step.title))}</h3></div><p>${esc(txt(step.detail))}</p>`:`<div class="overview-title"><h3>${esc(l.name)}</h3>${badge()}</div><div class="overview-subtitle">${esc(txt(l.title))}</div><p>${esc(txt(l.summary))}</p>`;
     const packets=l.packets.filter(x=>x.step===i);
     const stepActors=step?[...new Set(packets.flatMap(p=>[p.from,p.to]))]:[];
@@ -2325,7 +2413,7 @@ globalThis.ExplorerSimplified = {
     box.querySelector('[data-action=speed]').value=String(speeds[st.speed]);
   }
   function renderLegend(){
-    const main={blue:st.lesson.packets.some(p=>p.proto==='DNS')?'DNS':t('exchange'),green:st.lesson.packets.some(p=>p.proto==='TCP')?'TCP':t('control'),amber:t('request'),violet:t('response'),teal:st.lesson.packets.find(p=>p.color==='teal')?.proto||'UDP',slate:st.lesson.packets.find(p=>p.color==='slate')?.proto||t('exchange')};
+    const main=st.lesson.id==='erspan'?{green:t('erspanOriginal'),violet:t('erspanMirror')}:{blue:st.lesson.packets.some(p=>p.proto==='DNS')?'DNS':t('exchange'),green:st.lesson.packets.some(p=>p.proto==='TCP')?'TCP':t('control'),amber:t('request'),violet:t('response'),teal:st.lesson.packets.find(p=>p.color==='teal')?.proto||'UDP',slate:st.lesson.packets.find(p=>p.color==='slate')?.proto||t('exchange')};
     $('legend').innerHTML=Object.keys(main).filter(k=>st.lesson.packets.some(p=>p.color===k)).map(k=>`<span><i class="legend-dot c-${k}"></i>${esc(main[k])}</span>`).join('');
   }
   const selectedRows=()=>st.ev<0?st.lesson.packets:st.lesson.packets.slice(0,st.shown+1);
