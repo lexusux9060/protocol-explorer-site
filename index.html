@@ -129,7 +129,12 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 .network-svg .link{fill:none;stroke:color-mix(in srgb,var(--border) 66%,var(--muted));stroke-width:1.25;stroke-dasharray:5 4;stroke-linecap:round}
 .network-svg :is(.original-link,.mirror-link){stroke:var(--series);stroke-width:1.5}
 .network-svg .original-link{stroke-dasharray:none}
-.erspan-key text{fill:var(--ink);font-size:12px;font-weight:650;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+.erspan-key text,.demo-key text{fill:var(--ink);font-size:12px;font-weight:650;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+.network-svg [data-state=primary] .link,.network-svg [data-state=overlay] .link{stroke:var(--green);stroke-width:2;stroke-dasharray:none}
+.network-svg [data-state=control] .link{stroke:var(--violet);stroke-width:1.8;stroke-dasharray:6 4}
+.network-svg [data-state=down] .link{opacity:.45;stroke-dasharray:2 5}
+.demo-marker{color:var(--ink)}.demo-marker path{display:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;fill:none}
+[data-state=down] .demo-down,[data-state=blocked] .demo-blocked{display:block}
 .packet-route,.packet-trace{fill:none;stroke:var(--series);stroke-linecap:round;pointer-events:none}
 .packet-route{stroke-width:1.7;stroke-dasharray:4 5;opacity:.42}
 .packet-trace{stroke-width:2.6;stroke-dasharray:1 1;stroke-dashoffset:1}
@@ -709,6 +714,36 @@ RTMP 交握|Handshake|C0/C1、S0/S1/S2 與 C2 建立 RTMP 會話的起點。|C0/
 GRE 封裝與路由|Encapsulate and route|副本依序加上 ERSPAN Type II、GRE 與外層 IPv4。路由器看外層目的 IP，不看內層 MAC；GRE 是 IP 協定號 47，不是埠 47。|The copy is wrapped in ERSPAN Type II, GRE and outer IPv4. The router forwards by the outer destination IP, not the inner MAC. GRE is IP protocol 47, not port 47.
 解封並分析|Decapsulate and inspect|分析器移除外層 IP、GRE 與 ERSPAN 標頭，讀取複製的 Ethernet 訊框。比較第 1、3 筆的內層 MAC 與 IP；此步不會回送確認。|The analyzer removes the outer IP, GRE and ERSPAN headers to inspect the copied Ethernet frame. Compare the inner MAC and IP in rows 1 and 3. There is no acknowledgement.
 鏡像遺失不等於業務中斷|Lose the copy, not the original|新一筆原始流量抵達，但 GRE 副本途中遺失。若收不到鏡像，分別查外層路由、ACL 是否放行 GRE、封裝後 MTU，以及兩端 ERSPAN 類型。|The next original arrives, but its GRE copy drops in transit. If mirrors go missing, check outer IP routing, whether ACLs permit GRE, encapsulated MTU and ERSPAN type compatibility.`);
+
+  add('ospf','base','OSPF','開放最短路徑優先（OSPFv2）|Open Shortest Path First (OSPFv2)','3','不使用 TCP／UDP 埠|No TCP/UDP port','IPv4 · IP 89','RFC 2328','同一區域的 OSPF 路由器交換鏈路狀態資訊，各自以 SPF 計算最短路徑。本例使用 Area 0 與點對點鏈路。|OSPF routers in an area exchange link-state information and run SPF locally. This example uses point-to-point links in Area 0.',`
+Hello 發現鄰居|Discover neighbors with Hello|R1、R2 在點對點鏈路送出 Hello，互相辨識，確認區域及計時參數相容後建立鄰接。|R1 and R2 exchange Hellos over a point-to-point link. They discover each other and form an adjacency when the area and relevant timer settings match.
+同步鏈路狀態資料庫|Synchronize the LSDB|DBD 交換 LSA 摘要；缺少的 LSA 由 LSR 請求、LSU 傳送，並以 LSAck 確認。本圖只示範部分交換。|DBD summarizes LSAs; LSR asks for missing LSAs, LSU carries them, and LSAck acknowledges them. The diagram shows selected messages only.
+執行 SPF 計算|Run SPF|每台路由器以自己為根，在本機用 Dijkstra 計算。R1 到 R4 的兩條路徑成本是 20 與 40，先選 R2。|Each router runs Dijkstra with itself as the root. R1 compares costs 20 and 40 to reach R4 and picks R2.
+沿最低成本路徑轉送|Forward on the lower-cost path|追蹤資料 R1 → R2 → R4。這筆是資料平面的 UDP 示例，不是 OSPF 訊息。|Follow data from R1 through R2 to R4. This UDP example is data-plane traffic, not an OSPF message.
+鏈路中斷與 LSA 泛洪|Flood the changed link state|R1–R2 中斷；R1 更新 Router-LSA。動畫追蹤其中一份 LSU 經 R3 傳到 R4，路由器依新資訊重算 SPF。|R1–R2 goes down, and R1 updates its Router-LSA. Follow one copy of the LSU through R3 to R4; routers rerun SPF with the new information.
+改走剩餘路徑|Use the remaining path|收斂後，資料改走 R1 → R3 → R4。圖中時間不代表真實收斂時間。|After convergence, data moves from R1 through R3 to R4. Animation timing does not represent convergence time.`);
+
+  add('eigrp','base','EIGRP','增強型內部閘道路由協定|Enhanced Interior Gateway Routing Protocol','3','不使用 TCP／UDP 埠|No TCP/UDP port','IPv4 · IP 88','RFC 7868','EIGRP 與鄰居交換目的網段及距離，透過 DUAL 選擇無迴路路徑；不交換整區的鏈路狀態資料庫。|EIGRP exchanges prefixes and distances with neighbors. DUAL selects loop-free paths without an area-wide link-state database.',`
+建立 EIGRP 鄰居|Discover EIGRP neighbors|R1 從 R2、R3 收到 Hello。設備需使用相容的 EIGRP 參數，本例同屬 AS 100。|R1 receives Hellos from R2 and R3. The routers use compatible EIGRP settings in AS 100.
+交換路由更新|Exchange route updates|R2、R3 都宣告測試網段 203.0.113.0/24，通報距離（RD）分別為 10、15。圖中數值是簡化後的教學度量。|R2 and R3 both advertise 203.0.113.0/24, reporting distances of 10 and 15 respectively. The numbers are simplified teaching metrics.
+比較主路徑與合格備援|Compare successor and feasible successor|本例 R1 經 R2 的總距離為 20、經 R3 為 30。R2 為 Successor；R3 的 RD 15 小於 FD 20，符合可行條件。|The totals are 20 via R2 and 30 via R3. R2 is the successor. R3 qualifies as a feasible successor because its RD 15 is less than FD 20.
+由 Successor 轉送|Forward through the successor|R1 經 R2 送往目的網段。本例 FD 是路由保持 Passive 期間所見的歷史最小距離，不一定等於當前度量。|R1 forwards through R2. FD is the historical minimum since the last Active-to-Passive transition, not necessarily the current best metric.
+主鏈路中斷時切換|Switch to the feasible successor|R1–R2 中斷後，R1 可直接使用已符合條件的 R3，無需先對這條路由發 Query。|When R1–R2 fails, R1 can immediately select the qualifying R3 path without first querying for this route.
+理解沒有備援的情況|What if no backup qualifies?|若失去主路徑又沒有合格備援，DUAL 可能將路由轉為 Active，向鄰居送 Query 並等待 Reply。本例未觸發這個分支。|If the successor fails and no backup qualifies, DUAL may go Active, send Queries and wait for Replies. That branch is not triggered in this example.`);
+
+  add('stp','base','STP','生成樹協定（傳統 802.1D）|Spanning Tree Protocol (classic 802.1D)','2','不使用 TCP／UDP 埠|No TCP/UDP port','IEEE 802.3 LLC','Cisco Spanning Tree Protocol Guide','STP 以 BPDU 選出根橋並限制重複的二層資料路徑，避免交換迴路。這是傳統 STP 示意，不套用 RSTP 的快速收斂行為。|STP uses BPDUs to elect a root bridge and suppress redundant Layer 2 data paths. This classic STP example does not model rapid spanning-tree convergence.',`
+以 BPDU 選根橋|Elect the root with BPDUs|交換器比較 Bridge ID。三台優先值相同，本例 SW1 的 MAC 最小，因此成為根橋。|Switches compare bridge IDs. With equal priorities, SW1 has the lowest MAC and becomes root.
+阻擋一條資料路徑|Block one data path|SW2、SW3 到根橋成本相同；SW2 的 Bridge ID 較低，成為兩者之間的指定端。SW3 這端不轉送資料，仍接收 BPDU。|SW2 and SW3 have equal root path costs. SW2 has the lower bridge ID and is designated on their shared link. SW3 blocks data on that port but still receives BPDUs.
+沿生成樹轉送訊框|Forward a frame on the tree|動畫追蹤 Ethernet 訊框 SW2 → SW1 → SW3。阻擋的鏈路仍接著，但不承載這段資料。|Follow an Ethernet frame from SW2 through SW1 to SW3. The blocked link is still connected but does not carry this data.
+直連根橋鏈路中斷|Lose the direct root link|SW1–SW3 中斷，SW3 重新選擇經 SW2 到根橋的埠。本圖不把埠切換畫成瞬時資料轉送。|SW1–SW3 fails and SW3 reselects its root port via SW2. The animation does not forward data immediately after the failure.
+埠進入轉送後走備援|Forward after the port transitions|傳統 STP 的候選埠可經過 Listening、Learning 才進入 Forwarding；收斂後，SW2 → SW3 的鏈路可承載資料。|Classic STP can move the replacement port through Listening and Learning before Forwarding. After convergence, the SW2–SW3 link carries data.`);
+
+  add('omp','base','OMP','覆疊網路管理協定（Cisco Catalyst SD-WAN）|Overlay Management Protocol (Cisco Catalyst SD-WAN)','3','使用安全控制連線|Uses secure control connections','DTLS / TLS control channel','Cisco Catalyst SD-WAN OMP Guide','WAN Edge 透過安全控制連線與 Controller 建立 OMP 對等關係。藉由分發 VPN 前綴、TLOC 及服務資訊，讓 Edge 建立覆疊網路的轉送資訊。|WAN Edges peer with the Controller over secure control connections. OMP distributes VPN prefixes, TLOCs and service information so Edges can forward across the overlay.',`
+建立安全控制關係|Establish control-plane peering|本例假設兩端都通過驗證，Edge A、Edge B 分別經 DTLS 與 Controller 建立 OMP 對等關係。圖不模擬憑證交握。|Both Edges are assumed authenticated. Edge A and Edge B each peer with the Controller using a DTLS control connection; the certificate handshake is not simulated.
+宣告 TLOC 與站點前綴|Advertise TLOC and site prefix|Edge A 宣告 TLOC（System IP、Color、封裝），並在 VPN 10 宣告 192.0.2.0/24。TLOC 是覆疊的傳輸端點識別，不等同站點網段。|Edge A advertises a TLOC (system IP, color and encapsulation) and the VPN 10 prefix 192.0.2.0/24. A TLOC identifies an overlay attachment, not the site prefix.
+Controller 下發可用路由|Distribute selected routes|本例控制策略允許，Controller 將前綴與相關 TLOC 資訊送給 Edge B。OMP 也可宣告服務路由，但本例不模擬服務鏈。|The Controller permits and advertises the prefix and related TLOC information to Edge B. OMP can also advertise service routes; this example does not simulate service chaining.
+Edge 之間直接轉送|Forward Edge to Edge|假設路由已安裝、資料路徑可用且 BFD 正常；Edge B 經 IPsec 覆疊送往 Edge A，不經過 Controller。|With the route installed and the data path and BFD up, Edge B sends data to Edge A over the IPsec overlay, not through the Controller.
+撤回站點前綴|Withdraw the site prefix|Edge A 撤回 192.0.2.0/24，Controller 將撤回通知 Edge B。若無替代路由，Edge B 移除該路由；撤回前綴不等於 TLOC 或隧道失效。|Edge A withdraws 192.0.2.0/24 through the Controller. Edge B removes the route if there is no alternative. Withdrawing a prefix is not the same as losing a TLOC or tunnel.`);
 })(globalThis.ExplorerCatalog);
 </script>
 <script>
@@ -763,7 +798,52 @@ globalThis.ExplorerFlows = {
     [2,'switch','analyzer',2,'198.51.100.10','203.0.113.50','ERSPAN','GRE mirror','ERSPAN Type II · Session ID 7 · GRE protocol 47','110 B','violet',0],
     [4,'switch','lan',1000,'192.0.2.10','192.0.2.20','Ethernet','Original forwarded','Next original frame reaches the production server','60 B','green',0],
     [4,'switch','analyzer',1001,'198.51.100.10','203.0.113.50','ERSPAN','GRE mirror','ERSPAN Type II · Mirror copy lost during transit','110 B','violet',1]
-  ]]
+  ]],
+  ospf: [null,[['r1','R1',''],['r2','R2',''],['r3','R3',''],['r4','R4','']],[
+    [0,'r1','r2',0,'192.0.2.1','224.0.0.5','OSPF','Hello','Area 0 · AllSPFRouters','78 B','violet'],
+    [0,'r2','r1',1,'192.0.2.2','224.0.0.5','OSPF','Hello','Area 0 · AllSPFRouters','82 B','violet'],
+    [1,'r2','r1',16,'192.0.2.2','192.0.2.1','OSPF','DBD','Database Description · LSA summary','86 B','violet'],
+    [1,'r1','r2',22,'192.0.2.1','192.0.2.2','OSPF','LSR','Link State Request · Router-LSA','70 B','violet'],
+    [1,'r2','r1',24,'192.0.2.2','224.0.0.5','OSPF','LSU','Link State Update · one Router-LSA','98 B','violet'],
+    [1,'r1','r2',27,'192.0.2.1','224.0.0.5','OSPF','LSAck','Link State Acknowledgment','78 B','violet'],
+    [3,'r1','r4',40,'192.0.2.101','203.0.113.4','UDP','Via R2','Data · cost 20 · Len=18','60 B','green',0,['r1','r2','r4']],
+    [4,'r1','r3',1000,'198.51.100.1','224.0.0.5','OSPF','LSU','R1 originates an updated Router-LSA','98 B','violet'],
+    [4,'r3','r4',1002,'198.51.100.3','224.0.0.5','OSPF','LSU','R3 floods the updated Router-LSA','98 B','violet'],
+    [5,'r1','r4',1015,'192.0.2.101','203.0.113.4','UDP','Via R3','Data · cost 40 · Len=18','60 B','green',0,['r1','r3','r4']]
+  ],{map:{r1:[.16,.49],r2:[.48,.25],r3:[.48,.72],r4:[.84,.49]},links:[
+    ['r1','r2','primary',4,'down'],['r2','r4','primary',4,'standby'],['r1','r3','standby',5,'primary'],['r3','r4','standby',5,'primary']
+  ]}],
+  eigrp: [null,[['r1','R1',''],['r2','R2',''],['r3','R3',''],['lan','Destination','203.0.113.0/24']],[
+    [0,'r2','r1',0,'192.0.2.2','224.0.0.10','EIGRP','Hello','EIGRP Hello · AS 100','66 B','violet'],
+    [0,'r3','r1',1,'198.51.100.3','224.0.0.10','EIGRP','Hello','EIGRP Hello · AS 100','66 B','violet'],
+    [1,'r2','r1',12,'192.0.2.2','192.0.2.1','EIGRP','Update','203.0.113.0/24 · RD 10 · teaching metric','82 B','violet'],
+    [1,'r3','r1',14,'198.51.100.3','198.51.100.1','EIGRP','Update','203.0.113.0/24 · RD 15 · teaching metric','82 B','violet'],
+    [3,'r1','lan',30,'192.0.2.101','203.0.113.10','UDP','Via R2','Data · Successor R2 · Len=18','60 B','green',0,['r1','r2','lan']],
+    [4,'r1','lan',1000,'192.0.2.101','203.0.113.10','UDP','Via R3','Data · Feasible successor R3 · Len=18','60 B','green',0,['r1','r3','lan']]
+  ],{map:{r1:[.16,.49],r2:[.48,.25],r3:[.48,.72],lan:[.84,.49]},links:[
+    ['r1','r2','primary',4,'down'],['r2','lan','primary',4,'standby'],['r1','r3','standby',4,'primary'],['r3','lan','standby',4,'primary']
+  ]}],
+  stp: [null,[['sw1','SW1',''],['sw2','SW2',''],['sw3','SW3','']],[
+    [0,'sw1','sw2',0,'00:00:5e:00:53:01','01:80:c2:00:00:00','STP','Config BPDU','Root SW1 · sender SW1 · root path cost 0','60 B','violet'],
+    [0,'sw1','sw3',1,'00:00:5e:00:53:01','01:80:c2:00:00:00','STP','Config BPDU','Root SW1 · sender SW1 · root path cost 0','60 B','violet'],
+    [1,'sw2','sw3',9,'00:00:5e:00:53:02','01:80:c2:00:00:00','STP','Config BPDU','Root SW1 · sender SW2 · SW3 receives on blocking port','60 B','violet'],
+    [2,'sw2','sw3',20,'192.0.2.20','192.0.2.30','UDP','Via SW1','Ethernet data · Len=18','60 B','green',0,['sw2','sw1','sw3']],
+    [3,'sw2','sw3',1000,'00:00:5e:00:53:02','01:80:c2:00:00:00','STP','Config BPDU','SW3 learns its new root path via SW2','60 B','violet'],
+    [4,'sw2','sw3',32000,'192.0.2.20','192.0.2.30','UDP','Via SW2–SW3','Ethernet data · port now forwarding · Len=18','60 B','green']
+  ],{map:{sw1:[.50,.25],sw2:[.18,.68],sw3:[.82,.68]},links:[
+    ['sw1','sw2','primary'],['sw1','sw3','primary',3,'down'],['sw2','sw3','blocked',3,'standby',4,'primary']
+  ]}],
+  omp: [null,[['edgeA','Edge A','192.0.2.0/24'],['ctrl','Controller',''],['edgeB','Edge B','']],[
+    [1,'edgeA','ctrl',0,'198.51.100.10','203.0.113.50','OMP','Advertise TLOC','Control · Edge A · biz-internet · IPsec','95 B','violet'],
+    [1,'edgeA','ctrl',1,'198.51.100.10','203.0.113.50','OMP','Advertise prefix','Control · VPN 10 · 192.0.2.0/24','95 B','violet'],
+    [2,'ctrl','edgeB',4,'203.0.113.50','198.51.100.20','OMP','Distribute TLOC','Control · relay transport location to Edge B','95 B','violet'],
+    [2,'ctrl','edgeB',5,'203.0.113.50','198.51.100.20','OMP','Distribute prefix','Control · VPN 10 · 192.0.2.0/24','95 B','violet'],
+    [3,'edgeB','edgeA',12,'198.51.100.20','198.51.100.10','ESP','IPsec data','Data · Edge B → Edge A · VPN 10 · encrypted','90 B','green'],
+    [4,'edgeA','ctrl',20,'198.51.100.10','203.0.113.50','OMP','Withdraw prefix','Control · VPN 10 · 192.0.2.0/24 withdrawn','95 B','violet'],
+    [4,'ctrl','edgeB',23,'203.0.113.50','198.51.100.20','OMP','Relay withdrawal','Control · remove prefix if no alternative','95 B','violet']
+  ],{map:{edgeA:[.17,.68],ctrl:[.50,.25],edgeB:[.83,.68]},links:[
+    ['edgeA','ctrl','control'],['ctrl','edgeB','control'],['edgeA','edgeB','overlay']
+  ]}]
 };
 </script>
 <script>
@@ -785,13 +865,16 @@ globalThis.ExplorerFlows = {
     hosting:['代管業者路由器','Hosting Router','AS 64511','router'], app:['應用程式伺服器','App Server','10.0.0.20','server'],
     switch:['交換器','Switch','8 ports','switch'], stb:['電視盒','TV Box','192.168.1.30','display'],
     bng:['存取伺服器','Access Server','198.51.100.1','rack'], mx:['郵件伺服器','Mail Server','198.51.100.25','mail'],
-    remote:['對方的路由器','Peer router','198.51.100.200','router'], analyzer:['分析器','Analyzer','','laptop']
+    remote:['對方的路由器','Peer router','198.51.100.200','router'], analyzer:['分析器','Analyzer','','laptop'],
+    ...Object.fromEntries([1,2,3,4].map(n=>['r'+n,['R'+n,'R'+n,'','router']])),
+    ...Object.fromEntries([1,2,3].map(n=>['sw'+n,['SW'+n,'SW'+n,'','switch']])),
+    edgeA:['Edge A','Edge A','','router'],edgeB:['Edge B','Edge B','','router'],ctrl:['Controller','Controller','','rack']
   };
   const names = {
     'SIP Server':'SIP 伺服器', 'Their Laptop':'對方的筆記型電腦', 'Access Point':'無線基地台', 'Home Router':'家用路由器',
     'Hotel Router':'旅館路由器', 'Reverse Proxy':'反向代理', 'SOCKS Proxy':'SOCKS 代理', 'VPN Gateway':'VPN 閘道',
     'Media Server':'媒體伺服器', 'NTP Server':'NTP 伺服器', 'Time Server':'時間伺服器', 'RADIUS Server':'RADIUS 伺服器',
-    'PLC':'虛擬 PLC', 'File Server':'檔案伺服器', 'NAS':'NAS', 'Source switch':'來源交換器', 'Production server':'業務伺服器'
+    'PLC':'虛擬 PLC', 'File Server':'檔案伺服器', 'NAS':'NAS', 'Source switch':'來源交換器', 'Production server':'業務伺服器', 'Destination':'目的網段'
   };
   const iconOverride = {sip:{relay:'mail'}, webrtc:{relay:'rack'}, rtmp:{web:'display'}, smtp:{web:'mail'}, pop3:{web:'mail'}, imap:{web:'mail'}, radius:{lan:'shield'}, modbus:{lan:'plc'}};
   const actorsFor = (id, raw) => Object.fromEntries(raw.map(([key,en,address])=>[key,{
@@ -799,12 +882,17 @@ globalThis.ExplorerFlows = {
   }]));
   const baseActors = actorsFor('',Object.entries(nodes).map(([key,[_tw,en,address]])=>[key,en,address]));
   const lessons = catalog.map(lesson => {
-    const [port, actorRows, packetRows] = root.ExplorerFlows[lesson.id];
+    const [port, actorRows, packetRows, demo] = root.ExplorerFlows[lesson.id];
     const actors = actorsFor(lesson.id,actorRows);
-    const packets = packetRows.map(([step,from,to,ms,src,dst,proto,tag,info,size,color,lost],index)=>
-      ({lesson:lesson.id,step,from,to,ms,src,dst,proto,tag,info,size,color,lost:Boolean(lost),port,index}));
-    return {...lesson,actors,packets};
+    const packets = packetRows.map(([step,from,to,ms,src,dst,proto,tag,info,size,color,lost,via],index)=>
+      ({lesson:lesson.id,step,from,to,ms,src,dst,proto,tag,info,size,color,lost:Boolean(lost),port,index,via}));
+    return {...lesson,actors,packets,demo};
   });
+  function demoLinkState([,,initial,...changes], step) {
+    let state=initial;
+    for(let i=0;i<changes.length&&step>=changes[i];i+=2)state=changes[i+1];
+    return state;
+  }
   const speeds = [0.5,1,1.5,2];
   const byId = new Map(lessons.map(x=>[x.id,x]));
   const stepFrame = (lesson, cursor, dir) => Math.max(-1,Math.min(lesson.steps.length-1,cursor+Math.sign(dir)));
@@ -847,7 +935,7 @@ globalThis.ExplorerFlows = {
   function mac(value, role) {
     if (/^(?:[\da-f]{2}:){5}[\da-f]{2}$/i.test(value)) return value.split(':').map(v=>parseInt(v,16));
     if (value==='Broadcast'||value==='255.255.255.255') return Array(6).fill(255);
-    const id={client:0x10,router:1,switch:0x0a,lan:0x20,peer:0x23,web:0x30,dns:0x35,cam:0x64,relay:0x51}[role]||2;
+    const id={client:0x10,router:1,switch:0x0a,lan:0x20,peer:0x23,web:0x30,dns:0x35,cam:0x64,relay:0x51,r1:0x11,r2:0x12,r3:0x13,r4:0x14,sw1:1,sw2:2,sw3:3,edgeA:0xa,edgeB:0xb,ctrl:0xc}[role]||2;
     return [0,0,0x5e,0,0x53,id];
   }
   const macText = a=>a.map(x=>x.toString(16).padStart(2,'0')).join(':');
@@ -888,6 +976,36 @@ globalThis.ExplorerFlows = {
   }
   function upper(p) {
     const {proto,info,tag,src,dst,index}=p, n=cappedBody(p), response=p.color==='violet'||/Reply|Response|Offer|ACK/.test(info);
+    if(proto==='OSPF') {
+      const type={Hello:1,DBD:2,LSR:3,LSU:4,LSAck:5}[tag];
+      const [id,neighbor]=[p.from,p.to].map(k=>[192,0,2,Number(k.slice(1))]);
+      const body=type===1?[...zero(4),0,10,2,0,...u32(40),...zero(8),...(index===0?[]:neighbor)]:
+        type===2?[...u16(1500),2,0,...u32(101),...mask(20)]:type===3?[...u32(1),...neighbor,...neighbor]:
+        type===4?[...u32(1),...mask(36)]:mask(20);
+      const b=[2,type,...u16(24+body.length),...id,...zero(4),...mask(2),...zero(10),...body];
+      if(!body.includes(null))b.splice(12,2,...u16(checksum(b)));
+      return part('OSPFv2',b,[field('Version',0,1,'2'),field('Message type',1,1,`${type} · ${tag}`),
+        field('Length',2,2,`${b.length} B`),field('Router ID',4,4,id.join('.')),field('Area ID',8,4,'0.0.0.0'),
+        field('Checksum',12,2,b[12]===null?'—':hex(b[12]*256+b[13],4)),
+        ...(type===1?[field('Hello interval',28,2,'10 s'),field('Dead interval',32,4,'40 s')]:[]),
+        ...(type===4?[field('LSA count',24,4,'1')]:[])],'violet');
+    }
+    if(proto==='EIGRP') {
+      const hello=tag==='Hello',opcode=hello?5:1,seq=hello?0:index-1;
+      const body=hello?[0,1,0,12,1,0,1,0,0,0,0,15]:mask(28);
+      const b=[2,opcode,...mask(2),...zero(4),...u32(seq),...zero(4),0,0,...u16(100),...body];
+      if(hello)b.splice(2,2,...u16(checksum(b)));
+      return part('EIGRP',b,[field('Version',0,1,'2'),field('Opcode',1,1,`${opcode} · ${tag}`),
+        field('Checksum',2,2,b[2]===null?'—':hex(b[2]*256+b[3],4)),field('Sequence',8,4,String(seq)),field('AS number',18,2,'100'),
+        hello?field('Hold time',30,2,'15 s'):field('Unmodeled payload',20,28,'Route TLV · metric not encoded')],'violet');
+    }
+    if(proto==='OMP') {
+      // OMP is encrypted; only the illustrative DTLS record header is modeled.
+      const protectedLength=Number.parseInt(p.size,10)-55;
+      const b=[23,0xfe,0xfd,0,1,...mask(6),...u16(protectedLength),...mask(protectedLength)];
+      return part('DTLS Record',b,[field('Content type',0,1,'23 · Application Data'),field('Legacy version',1,2,'0xfefd'),
+        field('Length',11,2,`${protectedLength} B`),field('Unmodeled payload',13,protectedLength,'Encrypted OMP')],'violet');
+    }
     if(proto==='DNS') return dns(p);
     if(proto==='ARP') return arp(p);
     if(proto==='HTTP') {
@@ -1007,6 +1125,9 @@ globalThis.ExplorerFlows = {
     if(p.proto==='ICMPv6') proto=58;
     if(p.proto==='IGMPv2') proto=2;
     if(p.proto==='ESP') proto=50;
+    if(p.proto==='OSPF') proto=89;
+    if(p.proto==='EIGRP') proto=88;
+    if(p.proto==='OMP')return {proto:17,part:part('UDP',[...mask(4),...u16(8+len),...mask(2)],[field('Length',4,2,`${8+len} B`)],'teal')};
     if(![6,17].includes(proto))return {proto,part:null};
     const explicit=p.info.match(/\b(\d{1,5})\s*→\s*(\d{1,5})/);
     const guessed=exactPorts[p.proto]||(p.proto==='ISAKMP'?(/IKE_AUTH/.test(p.tag)?4500:500):p.port)||443;
@@ -1039,7 +1160,8 @@ globalThis.ExplorerFlows = {
     return {proto,part:part('TCP',buf,f,'teal')};
   }
   function ethernet(p, type) {
-    const a=mac(p.src,p.from), b=mac(p.dst,p.to);
+    const a=mac(p.src,p.from), multicast=['OSPF','EIGRP'].includes(p.proto)&&p.dst.startsWith('224.');
+    const b=multicast?[1,0,0x5e,0,0,v4(p.dst)[3]]:mac(p.dst,p.to);
     return part('Ethernet II',[...b,...a,...u16(type)],[field('Destination MAC',0,6,macText(b)),field('Source MAC',6,6,macText(a)),field('EtherType',12,2,hex(type,4))],'slate');
   }
   function ipv4(p,a,b,proto,upper,length) {
@@ -1068,9 +1190,23 @@ globalThis.ExplorerFlows = {
     const rename=(l,prefix)=>({...l,name:`${prefix} ${l.name}`});
     return [rename(ethernet({...p,to:'router'},0x0800),'Outer'),rename(ipv4(p,v4(p.src),v4(p.dst),47,'GRE',length),'Outer'),gre,span,...frame.map(l=>rename(l,'Inner'))];
   }
+  function stpLayers(p) {
+    const llc=part('LLC',[0x42,0x42,3],[field('DSAP / SSAP',0,2,'0x42 / 0x42'),field('Control',2,1,'0x03')],'teal');
+    const rootId=[0x80,0,...mac('','sw1')], bridge=[0x80,0,...mac(p.src,p.from)];
+    const cost=p.from==='sw1'?0:4, port=p.from==='sw1'&&p.to==='sw2'?0x8001:0x8002;
+    const bpdu=part('STP Configuration BPDU',[0,0,0,0,0,...rootId,...u32(cost),...bridge,...u16(port),...u16(cost?256:0),...u16(20*256),...u16(2*256),...u16(15*256)],[
+      field('Version',2,1,'0 · classic STP'),field('Message type',3,1,'0 · Configuration'),
+      field('Root ID',5,8,`32768 / ${macText(rootId.slice(2))}`),field('Root path cost',13,4,String(cost)),
+      field('Bridge ID',17,8,`32768 / ${macText(bridge.slice(2))}`),field('Port ID',25,2,hex(port,4)),
+      field('Hello interval',31,2,'2 s'),field('Forward delay',33,2,'15 s')],'violet');
+    const length=llc.bytes.length+bpdu.bytes.length, link=ethernet(p,length);
+    link.name='IEEE 802.3'; link.fields[2]=field('Length',12,2,`${length} B`);
+    return [link,llc,bpdu];
+  }
   function decode(p) {
-    const app=p.lesson==='erspan'?null:upper(p), layers=[];
+    const app=p.lesson==='erspan'||p.proto==='STP'?null:upper(p), layers=[];
     if(p.lesson==='erspan') layers.push(...erspanLayers(p));
+    else if(p.proto==='STP')layers.push(...stpLayers(p));
     else if(p.proto==='802.11') layers.push(app);
     else if(/^(ARP|EAP|PPP)/.test(p.proto)) {
       const type=p.proto==='ARP'?0x0806:p.proto==='PPPoED'?0x8863:p.proto.startsWith('PPP')?0x8864:0x888e;
@@ -1088,7 +1224,7 @@ globalThis.ExplorerFlows = {
       if(app)layers.push(app);
     }
     const used=layers.reduce((n,l)=>n+l.bytes.length,0);
-    if(layers[0].name==='Ethernet II'&&used<60)layers.push(part('Padding',zero(60-used),[field('Minimum frame padding',0,60-used,`${60-used} B`)],'slate'));
+    if(['Ethernet II','IEEE 802.3'].includes(layers[0].name)&&used<60)layers.push(part('Padding',zero(60-used),[field('Minimum frame padding',0,60-used,`${60-used} B`)],'slate'));
     const bytes=[];
     return {bytes,layers:layers.map(l=>{
       const offset=bytes.length;
@@ -1096,7 +1232,7 @@ globalThis.ExplorerFlows = {
       return {...l,offset,fields:l.fields.map(f=>({...f,at:f.at+offset}))};
     })};
   }
-  const api={nodes,baseActors,lessons,byId,speeds,search,stepFrame,decode,checksum};
+  const api={nodes,baseActors,lessons,byId,speeds,search,stepFrame,decode,checksum,demoLinkState};
   if(typeof module==='object'&&module.exports) module.exports=api;
   else root.ExplorerCore=api;
 })(globalThis);
@@ -1239,7 +1375,7 @@ globalThis.ExplorerFlows = {
 <script>
 'use strict';
 (function (root) {
-  const {baseActors}=root.ExplorerCore;
+  const {baseActors,demoLinkState}=root.ExplorerCore;
   const {device,icon}=root.ExplorerArt;
   const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const clock=ms=>`${(ms/1000).toFixed(3)}s`;
@@ -1248,6 +1384,7 @@ globalThis.ExplorerFlows = {
   const peers=new Set(['sip','webrtc']);
   function topology(lesson, small) {
     const id=lesson.id, raw=Object.keys(lesson.actors), scene={...lesson.actors};
+    if(lesson.demo)return {scene,map:lesson.demo.map,edges:lesson.demo.links.map(([a,b])=>[a,b])};
     if(!scene.router&&(!local.has(id)||radio.has(id)))scene.router=baseActors.router;
     if(!scene.internet&&!local.has(id)&&id!=='bgp')scene.internet=baseActors.internet;
     const map={}, edges=[];
@@ -1335,12 +1472,17 @@ globalThis.ExplorerFlows = {
     const {map,scene,edges}=topology(lesson,small), names=Object.keys(map), density=names.length;
     const size=Math.round(Math.max(49,Math.min(126,w*(density>6?.122:small?.17:.163),h*.30)));
     const coords=Object.fromEntries(names.map(n=>[n,[Math.round(map[n][0]*w),Math.round(map[n][1]*h)]]));
-    return {w,h,small,scene,edges,names,size,coords};
+    return {w,h,small,scene,edges,names,size,coords,demo:lesson.demo};
+  }
+  const straight=points=>`M${points.map(p=>p.join(' ')).join('L')}`;
+  function demoLink(coords,link,index,t) {
+    const [a,b]=link, points=[coords[a],coords[b]], [x,y]=points[0].map((n,i)=>(n+points[1][i])/2);
+    return `<g data-demo-link="${index}" data-state="${demoLinkState(link,-1)}"><path class="link" d="${straight(points)}"/><g class="demo-marker" transform="translate(${x} ${y})"><path class="demo-down" d="M-4-4 4 4m-8 0 8-8"><title>${esc(t('demoDown'))}</title></path><path class="demo-blocked" d="M-3-5v10m6-10v10"><title>${esc(t('demoBlocked'))}</title></path></g></g>`;
   }
   function network(lesson,layout,txt,t) {
-    const {w,h,small,scene,edges,names,size,coords}=layout;
+    const {w,h,small,scene,edges,names,size,coords,demo}=layout;
     const erspan=lesson.id==='erspan';
-    const links=edges.map(([a,b])=>{
+    const links=demo?demo.links.map((link,i)=>demoLink(coords,link,i,t)).join(''):edges.map(([a,b])=>{
       const kind=erspan?(b==='router'||b==='analyzer'?' mirror-link c-violet':' original-link c-green'):'';
       return `<path class="link${kind}" d="${roundPath(linkPoints(coords[a],coords[b]))}"/>`;
     }).join('');
@@ -1360,20 +1502,21 @@ globalThis.ExplorerFlows = {
     }).join('');
     const title=n=>txt(scene[n].title);
     const desc=erspan?`${t('erspanOriginal')}: ${['client','switch','lan'].map(title).join(' → ')}. ${t('erspanMirror')}: ${['switch','router','analyzer'].map(title).join(' → ')}.`:names.map(title).join(' · ');
-    const key=erspan?`<g class="erspan-key" aria-hidden="true"><path class="link original-link c-green" d="M12 17h20"/><text x="39" y="21">${esc(t('erspanOriginal'))}</text><path class="link mirror-link c-violet" d="M145 17h20"/><text x="172" y="21">${esc(t('erspanMirror'))}</text></g>`:'';
+    const labels=erspan?['erspanOriginal','erspanMirror']:lesson.id==='omp'?['demoIpsec','demoOmpControl']:demo?['demoData','demoControl']:null;
+    const key=labels?`<g class="${erspan?'erspan-key':'demo-key'}" aria-hidden="true"><path class="link original-link c-green" d="M12 17h20"/><text x="39" y="21">${esc(t(labels[0]))}</text><path class="link mirror-link c-violet" d="M145 17h20"/><text x="172" y="21">${esc(t(labels[1]))}</text></g>`:'';
     return `<svg class="network-svg${small?' is-compact':''}" viewBox="0 0 ${w} ${h}" role="img" aria-labelledby="network-title network-description" focusable="false"><title id="network-title">${esc(lesson.name+' · '+t('network'))}</title><desc id="network-description">${esc(desc)}</desc><g class="network-world"><g class="topology-links">${links}</g><g class="network-tracks" aria-hidden="true"></g>${nodes}<g class="network-tokens" aria-hidden="true"></g></g>${key}</svg>`;
   }
   function networkFlight(layout,packet) {
-    const {coords,edges,size}=layout;
-    const way=route(packet.from,packet.to,edges);
-    let points=way.slice(1).flatMap((n,i)=>linkPoints(coords[way[i]],coords[n]).slice(i===0?0:1));
+    const {coords,edges,size,demo}=layout;
+    const way=packet.via||route(packet.from,packet.to,edges);
+    let points=demo?way.map(n=>coords[n]):way.slice(1).flatMap((n,i)=>linkPoints(coords[way[i]],coords[n]).slice(i===0?0:1));
     if(points.length<2){const [x,y]=coords[packet.from];points=[[x,y],[x-size*.5,y-24],[x+size*.5,y-24],[x,y]];}
-    const d=roundPath(points), color=`c-${packet.color}`, lost=packet.lost?' lost':'';
+    const d=demo?straight(points):roundPath(points), color=`c-${packet.color}`, lost=packet.lost?' lost':'';
     const text=`#${packet.index+1} ${packet.tag}`;
     const label=text.length>24?text.slice(0,23)+'…':text;
     const width=Math.max(68,label.length*7.9+18);
     return {
-      path:`<g class="network-flight ${color}${lost}" data-flight="${packet.index}"><path class="packet-route" d="${d}"/><path class="packet-trace active-link" pathLength="1" d="${d}"/></g>`,
+      path:`<g class="network-flight ${color}${lost}" data-flight="${packet.index}"${demo?` data-route="${esc(way.join(' '))}"`:''}><path class="packet-route" d="${d}"/><path class="packet-trace active-link" pathLength="1" d="${d}"/></g>`,
       token:`<g class="packet-token ${color}${lost}" data-margin="${width/2+8}"><circle class="packet-point" r="5.5"/><path class="packet-drop" d="M-4-4 4 4m-8 0 8-8"/><g class="token-label"><rect x="${-width/2}" y="-25" width="${width}" height="25" rx="4"/><text x="0" y="-8" text-anchor="middle">${esc(label)}</text></g></g>`
     };
   }
@@ -1424,6 +1567,7 @@ globalThis.ExplorerFlows = {
     erspanScopeNote:'SPAN：同機鏡像埠。RSPAN：專用二層 VLAN。ERSPAN：跨三層 IP 網路。',
     erspanTypesNote:'Type I／II：0x88BE。I 無 ERSPAN 標頭；II 含 Session ID。Type III：0x22EB，含時間戳。',
     erspanSecurityNote:'GRE 封裝不會加密副本；只應在受控的監控網路傳輸。',
+    demoDown:'鏈路中斷', demoBlocked:'阻擋資料', demoControl:'控制訊息', demoData:'資料流量', demoPorts:'連接埠', demoOmpControl:'OMP 控制', demoIpsec:'IPsec 資料',
     wireTime:'封包時間', wireTimeNote:'範例封包的相對時間，不隨動畫播放倍率改變。',
     ready:'待播放', reading:'閱讀步驟', transit:'傳送中', arrived:'已抵達', dropped:'途中遺失', paused:'已暫停', stepDone:'本步結束',
     playStep:'播放本步', replayStep:'重播本步', playStepTip:'只播放目前這個步驟，結束後停留；按主播放鍵可接續後續步驟。',
@@ -1449,6 +1593,7 @@ globalThis.ExplorerFlows = {
     erspanScopeNote:'SPAN: a local monitor port. RSPAN: a dedicated Layer 2 VLAN across switches. ERSPAN: a routed IP network.',
     erspanTypesNote:'Types I and II both use GRE type 0x88BE. I has no ERSPAN header; II has a Session ID. III uses 0x22EB and adds a timestamp.',
     erspanSecurityNote:'GRE does not encrypt the copy. Send it only across a controlled monitoring network.',
+    demoDown:'Link down', demoBlocked:'Data blocked', demoControl:'Control messages', demoData:'Data traffic', demoPorts:'Ports', demoOmpControl:'OMP control', demoIpsec:'IPsec data',
     wireTime:'Wire time', wireTimeNote:'Relative time in the packet sample; playback speed does not change it.',
     ready:'Ready', reading:'Read the step', transit:'In transit', arrived:'Arrived', dropped:'Dropped in transit', paused:'Paused', stepDone:'Step finished',
     playStep:'Play this step', replayStep:'Replay step', playStepTip:'Play only the current step and stop at the end. The main Play button continues through the lesson.',
@@ -1461,7 +1606,9 @@ globalThis.ExplorerFlows = {
     alternateLesson:'Lessons are shown in English.', viewHelp:'Select a packet row or sequence arrow to inspect its layers.', fromTo:'Endpoints', dataFormat:'Data format', methods:'Common methods', securityHeading:'Security'
   };
   const fieldTw={'Transaction ID':'交易 ID','Flags':'旗標','Questions':'問題數','Answers':'回覆數','Authority':'權威記錄數','Additional':'額外記錄數','Question':'問題','Answer record':'回覆記錄','Authority record':'權威記錄','Hardware type':'硬體類型','Operation':'作業','Sender MAC':'傳送者 MAC','Sender IP':'傳送者 IP','Target MAC':'目標 MAC','Target IP':'目標 IP','Destination MAC':'目的 MAC','Source MAC':'來源 MAC','EtherType':'乙太類型','Source port':'來源連接埠','Destination port':'目的連接埠','Length':'長度','Checksum':'總和檢查碼','Sequence':'序號','Acknowledgement':'確認序號','Header size':'標頭長度','Window':'接收視窗','Options':'選項','Version':'版本','Version / header size':'版本／標頭長度','DSCP / ECN':'DSCP／ECN','Total length':'總長度','Identification':'識別碼','TTL':'存活時間 TTL','Protocol':'上層協定','Header checksum':'標頭總和檢查碼','Source IP':'來源 IP','Destination IP':'目的 IP','Request line':'請求列','Status line':'狀態列','Headers':'標頭','Unmodeled payload':'未建模資料','Content type':'內容類型','Legacy version':'傳統版本欄位','Type':'類型','Code':'代碼','Message body':'訊息本文','Group':'多播群組','Version / mode':'版本／模式','Stratum':'層級','Poll':'輪詢','Transmit timestamp':'發送時間戳','Marker':'標記','Message type':'訊息類型','AS number':'AS 編號','Hold time':'維持時間','Client address':'用戶端位址','Your address':'分配位址','Client MAC':'用戶端 MAC','Identifier':'識別碼','Authenticator':'驗證資料','Attributes':'屬性','EAP code':'EAP 代碼','Frame control':'訊框控制','Frame body':'訊框內容','Receiver':'接收端','Transmitter':'發送端','Version / type':'版本／類型','Session ID':'會話 ID','Protocol ID':'協定 ID','Unit ID':'單元 ID','Function':'功能','Command / method':'方法／命令','Endpoint':'端點','Sender index':'發送端索引','Peer index':'對端索引','Counter':'計數器','Header form':'標頭形式','Payload length':'資料長度','Next header':'下一標頭','Hop limit':'躍點上限','Minimum frame padding':'最小訊框填充','Payload type':'資料類型','Timestamp':'時間戳','Magic cookie':'魔術值','Message length':'訊息長度','FIN / opcode':'FIN／操作碼','Mask / length':'遮罩／長度','Masking key':'遮罩金鑰'};
-  Object.assign(fieldTw,{'Protocol type':'協定類型','Version / VLAN':'版本／VLAN','CoS / En / T':'優先等級／封裝／截斷旗標','Index':'埠索引'});
+  Object.assign(fieldTw,{'Protocol type':'協定類型','Version / VLAN':'版本／VLAN','CoS / En / T':'優先等級／封裝／截斷旗標','Index':'埠索引',
+    'Router ID':'路由器 ID','Area ID':'區域 ID','Hello interval':'Hello 間隔','Dead interval':'鄰居失效間隔','LSA count':'LSA 數量','Opcode':'操作碼',
+    'Root ID':'根橋 ID','Root path cost':'根路徑成本','Bridge ID':'橋接器 ID','Port ID':'埠 ID','Forward delay':'轉送延遲','Hold time':'維持時間','DSAP / SSAP':'目的／來源服務存取點'});
   const locales=[
     ['en','EN','English'], ['es','ES','Español'], ['pt','PT','Português'], ['fr','FR','Français'], ['it','IT','Italiano'], ['de','DE','Deutsch'], ['nl','NL','Nederlands'], ['pl','PL','Polski'], ['sq','SQ','Shqip'], ['tr','TR','Türkçe'], ['id','ID','Bahasa Indonesia'], ['vi','VI','Tiếng Việt'], ['el','EL','Ελληνικά'], ['uk','UA','Українська'], ['ru','RU','Русский'], ['cn','简','简体中文'], ['tw','TW','繁體中文'], ['ja','JA','日本語'], ['ko','KO','한국어'], ['hi','HI','हिन्दी'], ['ar','AR','العربية'], ['he','HE','עברית']
   ];
@@ -1556,6 +1703,12 @@ globalThis.ExplorerSimplified = {
   "SPAN：同機鏡像埠。RSPAN：專用二層 VLAN。ERSPAN：跨三層 IP 網路。": "SPAN：同机镜像端口。RSPAN：专用二层 VLAN。ERSPAN：跨三层 IP 网络。",
   "Type I／II：0x88BE。I 無 ERSPAN 標頭；II 含 Session ID。Type III：0x22EB，含時間戳。": "Type I／II：0x88BE。I 无 ERSPAN 标头；II 含 Session ID。Type III：0x22EB，含时间戳。",
   "GRE 封裝不會加密副本；只應在受控的監控網路傳輸。": "GRE 封装不会加密副本；只应在受控的监控网络传输。",
+  "鏈路中斷": "链路中断",
+  "阻擋資料": "阻挡数据",
+  "控制訊息": "控制消息",
+  "資料流量": "数据流量",
+  "連接埠": "连接端口",
+  "IPsec 資料": "IPsec 数据",
   "封包時間": "数据包时间",
   "範例封包的相對時間，不隨動畫播放倍率改變。": "范例数据包的相对时间，不随动画播放倍率改变。",
   "閱讀步驟": "阅读步骤",
@@ -1685,6 +1838,17 @@ globalThis.ExplorerSimplified = {
   "協定類型": "协议类型",
   "優先等級／封裝／截斷旗標": "优先等级／封装／截断旗标",
   "埠索引": "端口索引",
+  "區域 ID": "区域 ID",
+  "Hello 間隔": "Hello 间隔",
+  "鄰居失效間隔": "邻居失效间隔",
+  "LSA 數量": "LSA 数量",
+  "操作碼": "操作码",
+  "根橋 ID": "根桥 ID",
+  "根路徑成本": "根路径成本",
+  "橋接器 ID": "桥接器 ID",
+  "埠 ID": "端口 ID",
+  "轉送延遲": "转送延迟",
+  "目的／來源服務存取點": "目的／来源服务访问点",
   "超文字傳輸協定": "超文本传输协议",
   "用戶端以方法和網址指明需要的資源，伺服器以狀態碼、標頭及選用的本文回答。本課以可閱讀的 HTTP/1.1 封包展示一次完整瀏覽。": "客户端以方法和网址指明需要的资源，服务器以状态码、标头及选用的本文回答。本课以可阅读的 HTTP/1.1 数据包展示一次完整浏览。",
   "準備請求": "准备请求",
@@ -2233,6 +2397,60 @@ globalThis.ExplorerSimplified = {
   "新一筆原始流量抵達，但 GRE 副本途中遺失。若收不到鏡像，分別查外層路由、ACL 是否放行 GRE、封裝後 MTU，以及兩端 ERSPAN 類型。": "新一笔原始流量抵达，但 GRE 副本途中遗失。若收不到镜像，分别查外层路由、ACL 是否放行 GRE、封装后 MTU，以及两端 ERSPAN 类型。",
   "來源交換器": "来源交换器",
   "業務伺服器": "业务服务器",
+  "開放最短路徑優先（OSPFv2）": "开放最短路径优先（OSPFv2）",
+  "同一區域的 OSPF 路由器交換鏈路狀態資訊，各自以 SPF 計算最短路徑。本例使用 Area 0 與點對點鏈路。": "同一区域的 OSPF 路由器交换链路状态信息，各自以 SPF 计算最短路径。本例使用 Area 0 与点对点链路。",
+  "Hello 發現鄰居": "Hello 发现邻居",
+  "R1、R2 在點對點鏈路送出 Hello，互相辨識，確認區域及計時參數相容後建立鄰接。": "R1、R2 在点对点链路送出 Hello，互相辨识，确认区域及计时参数兼容后创建邻接。",
+  "同步鏈路狀態資料庫": "同步链路状态数据库",
+  "DBD 交換 LSA 摘要；缺少的 LSA 由 LSR 請求、LSU 傳送，並以 LSAck 確認。本圖只示範部分交換。": "DBD 交换 LSA 摘要；缺少的 LSA 由 LSR 请求、LSU 发送，并以 LSAck 确认。本图只示范部分交换。",
+  "執行 SPF 計算": "运行 SPF 计算",
+  "每台路由器以自己為根，在本機用 Dijkstra 計算。R1 到 R4 的兩條路徑成本是 20 與 40，先選 R2。": "每台路由器以自己为根，在本机用 Dijkstra 计算。R1 到 R4 的两条路径成本是 20 与 40，先选 R2。",
+  "沿最低成本路徑轉送": "沿最低成本路径转送",
+  "追蹤資料 R1 → R2 → R4。這筆是資料平面的 UDP 示例，不是 OSPF 訊息。": "追踪数据 R1 → R2 → R4。这笔是数据平面的 UDP 示例，不是 OSPF 消息。",
+  "鏈路中斷與 LSA 泛洪": "链路中断与 LSA 泛洪",
+  "R1–R2 中斷；R1 更新 Router-LSA。動畫追蹤其中一份 LSU 經 R3 傳到 R4，路由器依新資訊重算 SPF。": "R1–R2 中断；R1 更新 Router-LSA。动画追踪其中一份 LSU 经 R3 传到 R4，路由器依新信息重算 SPF。",
+  "改走剩餘路徑": "改走剩余路径",
+  "收斂後，資料改走 R1 → R3 → R4。圖中時間不代表真實收斂時間。": "收敛后，数据改走 R1 → R3 → R4。图中时间不代表真实收敛时间。",
+  "增強型內部閘道路由協定": "增强型内部闸道路由协议",
+  "EIGRP 與鄰居交換目的網段及距離，透過 DUAL 選擇無迴路路徑；不交換整區的鏈路狀態資料庫。": "EIGRP 与邻居交换目的网段及距离，通过 DUAL 选择无回路路径；不交换整区的链路状态数据库。",
+  "建立 EIGRP 鄰居": "创建 EIGRP 邻居",
+  "R1 從 R2、R3 收到 Hello。設備需使用相容的 EIGRP 參數，本例同屬 AS 100。": "R1 从 R2、R3 收到 Hello。设备需使用兼容的 EIGRP 参数，本例同属 AS 100。",
+  "交換路由更新": "交换路由更新",
+  "R2、R3 都宣告測試網段 203.0.113.0/24，通報距離（RD）分別為 10、15。圖中數值是簡化後的教學度量。": "R2、R3 都声明测试网段 203.0.113.0/24，通报距离（RD）分别为 10、15。图中数值是简化后的教学度量。",
+  "比較主路徑與合格備援": "比较主路径与合格备援",
+  "本例 R1 經 R2 的總距離為 20、經 R3 為 30。R2 為 Successor；R3 的 RD 15 小於 FD 20，符合可行條件。": "本例 R1 经 R2 的总距离为 20、经 R3 为 30。R2 为 Successor；R3 的 RD 15 小于 FD 20，符合可行条件。",
+  "由 Successor 轉送": "由 Successor 转送",
+  "R1 經 R2 送往目的網段。本例 FD 是路由保持 Passive 期間所見的歷史最小距離，不一定等於當前度量。": "R1 经 R2 送往目的网段。本例 FD 是路由保持 Passive 期间所见的历史最小距离，不一定等于当前度量。",
+  "主鏈路中斷時切換": "主链路中断时切换",
+  "R1–R2 中斷後，R1 可直接使用已符合條件的 R3，無需先對這條路由發 Query。": "R1–R2 中断后，R1 可直接使用已符合条件的 R3，无需先对这条路由发 Query。",
+  "理解沒有備援的情況": "理解没有备援的情况",
+  "若失去主路徑又沒有合格備援，DUAL 可能將路由轉為 Active，向鄰居送 Query 並等待 Reply。本例未觸發這個分支。": "若失去主路径又没有合格备援，DUAL 可能将路由转为 Active，向邻居送 Query 并等待 Reply。本例未触发这个分支。",
+  "目的網段": "目的网段",
+  "生成樹協定（傳統 802.1D）": "生成树协议（传统 802.1D）",
+  "STP 以 BPDU 選出根橋並限制重複的二層資料路徑，避免交換迴路。這是傳統 STP 示意，不套用 RSTP 的快速收斂行為。": "STP 以 BPDU 选出根桥并限制重复的二层数据路径，避免交换回路。这是传统 STP 示意，不套用 RSTP 的快速收敛行为。",
+  "以 BPDU 選根橋": "以 BPDU 选根桥",
+  "交換器比較 Bridge ID。三台優先值相同，本例 SW1 的 MAC 最小，因此成為根橋。": "交换器比较 Bridge ID。三台优先值相同，本例 SW1 的 MAC 最小，因此成为根桥。",
+  "阻擋一條資料路徑": "阻挡一条数据路径",
+  "SW2、SW3 到根橋成本相同；SW2 的 Bridge ID 較低，成為兩者之間的指定端。SW3 這端不轉送資料，仍接收 BPDU。": "SW2、SW3 到根桥成本相同；SW2 的 Bridge ID 较低，成为两者之间的指定端。SW3 这端不转送数据，仍接收 BPDU。",
+  "沿生成樹轉送訊框": "沿生成树转送帧",
+  "動畫追蹤 Ethernet 訊框 SW2 → SW1 → SW3。阻擋的鏈路仍接著，但不承載這段資料。": "动画追踪 Ethernet 帧 SW2 → SW1 → SW3。阻挡的链路仍接着，但不承载这段数据。",
+  "直連根橋鏈路中斷": "直连根桥链路中断",
+  "SW1–SW3 中斷，SW3 重新選擇經 SW2 到根橋的埠。本圖不把埠切換畫成瞬時資料轉送。": "SW1–SW3 中断，SW3 重新选择经 SW2 到根桥的端口。本图不把端口切换画成瞬时数据转送。",
+  "埠進入轉送後走備援": "端口进入转送后走备援",
+  "傳統 STP 的候選埠可經過 Listening、Learning 才進入 Forwarding；收斂後，SW2 → SW3 的鏈路可承載資料。": "传统 STP 的候选端口可经过 Listening、Learning 才进入 Forwarding；收敛后，SW2 → SW3 的链路可承载数据。",
+  "覆疊網路管理協定（Cisco Catalyst SD-WAN）": "覆叠网络管理协议（Cisco Catalyst SD-WAN）",
+  "WAN Edge 透過安全控制連線與 Controller 建立 OMP 對等關係。藉由分發 VPN 前綴、TLOC 及服務資訊，讓 Edge 建立覆疊網路的轉送資訊。": "WAN Edge 通过安全控制连接与 Controller 创建 OMP 对等关系。借由分发 VPN 前缀、TLOC 及服务信息，让 Edge 创建覆叠网络的转送信息。",
+  "使用安全控制連線": "使用安全控制连接",
+  "建立安全控制關係": "创建安全控制关系",
+  "本例假設兩端都通過驗證，Edge A、Edge B 分別經 DTLS 與 Controller 建立 OMP 對等關係。圖不模擬憑證交握。": "本例假设两端都通过验证，Edge A、Edge B 分别经 DTLS 与 Controller 创建 OMP 对等关系。图不仿真凭证交握。",
+  "宣告 TLOC 與站點前綴": "声明 TLOC 与站点前缀",
+  "Edge A 宣告 TLOC（System IP、Color、封裝），並在 VPN 10 宣告 192.0.2.0/24。TLOC 是覆疊的傳輸端點識別，不等同站點網段。": "Edge A 声明 TLOC（System IP、Color、封装），并在 VPN 10 声明 192.0.2.0/24。TLOC 是覆叠的传输端点识别，不等同站点网段。",
+  "Controller 下發可用路由": "Controller 下发可用路由",
+  "本例控制策略允許，Controller 將前綴與相關 TLOC 資訊送給 Edge B。OMP 也可宣告服務路由，但本例不模擬服務鏈。": "本例控制策略允许，Controller 将前缀与相关 TLOC 信息送给 Edge B。OMP 也可声明服务路由，但本例不仿真服务链。",
+  "Edge 之間直接轉送": "Edge 之间直接转送",
+  "假設路由已安裝、資料路徑可用且 BFD 正常；Edge B 經 IPsec 覆疊送往 Edge A，不經過 Controller。": "假设路由已安装、数据路径可用且 BFD 正常；Edge B 经 IPsec 覆叠送往 Edge A，不经过 Controller。",
+  "撤回站點前綴": "撤回站点前缀",
+  "Edge A 撤回 192.0.2.0/24，Controller 將撤回通知 Edge B。若無替代路由，Edge B 移除該路由；撤回前綴不等於 TLOC 或隧道失效。": "Edge A 撤回 192.0.2.0/24，Controller 将撤回通知 Edge B。若无替代路由，Edge B 移除该路由；撤回前缀不等于 TLOC 或隧道失效。",
   "文字標頭＋選用本文": "文本标头＋选用本文"
 };
 </script>
@@ -2241,7 +2459,7 @@ globalThis.ExplorerSimplified = {
 (function () {
   const $=id=>document.getElementById(id);
   const q=(s,el=document)=>[...el.querySelectorAll(s)];
-  const {lessons,byId,speeds,search,stepFrame,decode}=globalThis.ExplorerCore;
+  const {lessons,byId,speeds,search,stepFrame,decode,demoLinkState}=globalThis.ExplorerCore;
   const {buildTimeline,readClock,packetProgress,cameraCue,ease}=globalThis.ExplorerPlayback;
   const {network,networkLayout,networkFlight,sequence,esc,clock,icon}=globalThis.ExplorerViews;
   const lang=globalThis.ExplorerLanguage;
@@ -2370,7 +2588,9 @@ globalThis.ExplorerSimplified = {
     if(st.progress[id]==='complete'||st.progress[id]===value)return;
     st.progress[id]=value; store.set('progress',st.progress);renderCatalog();
   }
-  const officialLink={rtmp:'https://rtmp.veriskope.com/docs/spec/',smb:'https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/',wireguard:'https://www.wireguard.com/protocol/',modbus:'https://www.modbus.org/modbus-specifications'};
+  const officialLink={rtmp:'https://rtmp.veriskope.com/docs/spec/',smb:'https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/',wireguard:'https://www.wireguard.com/protocol/',modbus:'https://www.modbus.org/modbus-specifications',
+    stp:'https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/17-18/configuration_guide/lyr2/b_1718_lyr2_9300_cg/configuring_spanning_tree_protocol.html',
+    omp:'https://www.cisco.com/c/en/us/td/docs/solutions/CVD/SDWAN/cisco-sdwan-design-guide.html#ControlPlane'};
   function reference(l) {
     if(l.id==='erspan')return `<a href="https://www.cisco.com/c/en/us/td/docs/IIOT/switches/ie35xx/sw-config-guide/17-17/b_ie3500_1717-cg/m-erspan.html" target="_blank" rel="noopener noreferrer">${esc(l.reference)}</a><br><a href="https://datatracker.ietf.org/doc/html/draft-foschiano-erspan-03" target="_blank" rel="noopener noreferrer">ERSPAN Internet-Draft</a>`;
     const nums=[...l.reference.matchAll(/\b\d{4}\b/g)].map(m=>m[0]);
@@ -2383,7 +2603,7 @@ globalThis.ExplorerSimplified = {
   function renderOverview(){
     const l=st.lesson, i=st.stage, step=l.steps[i];
     $('overview-heading').textContent=t(step?'details':'overview');$('to-overview').hidden=!step;
-    const basics=meta('osiPrimary',esc(t('l'+l.layer)))+meta('port',esc(l.port.includes('|')?txt({tw:l.port.split('|')[0],en:l.port.split('|')[1]}):l.port),true)+meta('transport',esc(l.transport),true);
+    const basics=meta('osiPrimary',esc(t('l'+l.layer)))+meta(l.demo?'demoPorts':'port',esc(l.port.includes('|')?txt({tw:l.port.split('|')[0],en:l.port.split('|')[1]}):l.port),true)+meta('transport',esc(l.transport),true);
     const http=l.id==='http'?meta('dataFormat',isChinese()?esc(txt({tw:'文字標頭＋選用本文',en:'Text headers + optional body'})):'Text headers + optional body')+meta('methods','GET, POST, PUT, DELETE, HEAD',true):'';
     const plus=l.id==='https'?meta('securityHeading','TLS 1.3',true):l.id==='erspan'?
       meta('erspanScope',esc(t('erspanScopeNote')))+meta('erspanTypes',esc(t('erspanTypesNote')))+meta('securityHeading',esc(t('erspanSecurityNote'))):'';
@@ -2413,7 +2633,7 @@ globalThis.ExplorerSimplified = {
     box.querySelector('[data-action=speed]').value=String(speeds[st.speed]);
   }
   function renderLegend(){
-    const main=st.lesson.id==='erspan'?{green:t('erspanOriginal'),violet:t('erspanMirror')}:{blue:st.lesson.packets.some(p=>p.proto==='DNS')?'DNS':t('exchange'),green:st.lesson.packets.some(p=>p.proto==='TCP')?'TCP':t('control'),amber:t('request'),violet:t('response'),teal:st.lesson.packets.find(p=>p.color==='teal')?.proto||'UDP',slate:st.lesson.packets.find(p=>p.color==='slate')?.proto||t('exchange')};
+    const main=st.lesson.demo?{violet:st.lesson.id==='omp'?t('demoOmpControl'):t('demoControl'),green:st.lesson.id==='omp'?t('demoIpsec'):t('demoData')}:st.lesson.id==='erspan'?{green:t('erspanOriginal'),violet:t('erspanMirror')}:{blue:st.lesson.packets.some(p=>p.proto==='DNS')?'DNS':t('exchange'),green:st.lesson.packets.some(p=>p.proto==='TCP')?'TCP':t('control'),amber:t('request'),violet:t('response'),teal:st.lesson.packets.find(p=>p.color==='teal')?.proto||'UDP',slate:st.lesson.packets.find(p=>p.color==='slate')?.proto||t('exchange')};
     $('legend').innerHTML=Object.keys(main).filter(k=>st.lesson.packets.some(p=>p.color===k)).map(k=>`<span><i class="legend-dot c-${k}"></i>${esc(main[k])}</span>`).join('');
   }
   const selectedRows=()=>st.ev<0?st.lesson.packets:st.lesson.packets.slice(0,st.shown+1);
@@ -2445,7 +2665,11 @@ globalThis.ExplorerSimplified = {
       const canvas=$('network-plot');canvas.innerHTML=network(st.lesson,layout,txt,t);
       const world=canvas.querySelector('.network-world');
       net={key,layout,world,links:world.querySelector('.topology-links'),tracks:world.querySelector('.network-tracks'),
-        tokens:world.querySelector('.network-tokens'),nodes:q('[data-node]',world),flights:new Map(),cueKey:'',active:-2};
+        tokens:world.querySelector('.network-tokens'),nodes:q('[data-node]',world),demoLinks:q('[data-demo-link]',world),demoStep:-2,flights:new Map(),cueKey:'',active:-2};
+    }
+    if(net.demoLinks.length&&net.demoStep!==st.stage){
+      for(const el of net.demoLinks)el.dataset.state=demoLinkState(net.layout.demo.links[el.dataset.demoLink],st.stage);
+      net.demoStep=st.stage;
     }
     const frames=flightFrames();
     for(const [i,binding] of net.flights){
@@ -2539,7 +2763,7 @@ globalThis.ExplorerSimplified = {
     $('caption-title').title=$('caption-title').textContent;
     if(packet){
       const route=document.createElement('span');route.className='caption-route';
-      route.textContent=`${txt(st.lesson.actors[packet.from].title)} → ${txt(st.lesson.actors[packet.to].title)}`;
+      route.textContent=(packet.via||[packet.from,packet.to]).map(n=>txt(st.lesson.actors[n].title)).join(' → ');
       const info=document.createElement('bdi');info.className='caption-packet-info';info.textContent=packet.info;
       detail.replaceChildren(route,info);
     }else if(step){
