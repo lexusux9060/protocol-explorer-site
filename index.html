@@ -137,6 +137,17 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 .erspan-key text,.demo-key text{fill:var(--ink);font-size:12px;font-weight:650;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
 .compare-control{max-width:100%;margin:0 0 9px;padding:5px 8px;border:1px solid var(--border);border-radius:4px;background:var(--paper);color:var(--accent);font-size:12px;text-align:start;cursor:pointer}
 .compare-control:hover{border-color:var(--accent)}
+.forwarding-link-label{fill:var(--ink);stroke:var(--paper);stroke-width:3px;paint-order:stroke;font:650 10px var(--mono)}
+.forwarding-compare{margin:0 0 12px;border-block:1px solid var(--rule);padding-block:7px;font-size:12px}
+.forwarding-compare summary{font-weight:720;cursor:pointer;color:var(--accent)}
+.forwarding-compare p{margin:5px 0;font-size:11px}
+.forwarding-compare dl,.forwarding-field dd{margin:0}
+.forwarding-field{border-top:1px solid var(--rule);padding:4px 0}
+.forwarding-field dt{display:flex;justify-content:space-between;gap:5px;font-size:11px}
+.forwarding-field dt small{font:inherit;color:var(--muted)}
+.forwarding-field[data-changed=true] dt small{font-weight:750;color:var(--accent)}
+.forwarding-field dd{display:flex;align-items:center;gap:5px;flex-wrap:wrap;direction:ltr}
+.forwarding-field code{font:10px var(--mono);overflow-wrap:anywhere}
 .network-svg [data-state=primary] .link,.network-svg [data-state=overlay] .link{stroke:var(--green);stroke-width:2;stroke-dasharray:none}
 .network-svg [data-state=control] .link{stroke:var(--violet);stroke-width:1.8;stroke-dasharray:6 4}
 .network-svg [data-state=down] .link{opacity:.45;stroke-dasharray:2 5}
@@ -777,6 +788,20 @@ TCP 三向交握|Establish TCP with a three-way handshake|Edge 送 SYN，Control
 Finished 後才可交換控制資料|Verify Finished before control data|雙方以 ChangeCipherSpec 切換到協商的保護狀態，再用 Finished 確認交握完整性。封包檢查器以未知位元組表示受保護內容。|Both peers use ChangeCipherSpec to switch to negotiated protection and Finished to verify the handshake. The inspector represents protected content as unknown bytes.
 建立 OMP，區別資料平面|Start OMP without carrying user traffic|Edge 與 Controller 建立 OMP 對等關係。Manager 的 NETCONF 另走其控制通道；Edge 間的使用者流量不繞 Controller。|The Edge and Controller peer using OMP. The Manager uses its own control channel for NETCONF; Edge-to-Edge user traffic does not traverse the Controller.
 用時序比較兩種模式|Compare the two sequences|回到總覽切換 DTLS 課程，比較 UDP Cookie／重送與 TCP 三向交握。動畫間隔是閱讀節奏，不是實際逾時值或防火牆規則。|Return to the overview and open the DTLS lesson to compare UDP cookies and retransmission with the TCP three-way handshake. The timing is for reading, not a timeout or firewall rule.`);
+  add('l2-forwarding','base','L2 Forwarding','交換器如何轉送乙太網路訊框｜同一 VLAN|How a switch forwards Ethernet frames within one VLAN','2','無固定連接埠|No fixed port','Ethernet II · ARP / IPv4','Cisco MAC Address Table · RFC 826','同一 VLAN 的兩台主機先用 ARP 找彼此的 MAC。交換器學來源 MAC、以目的 MAC 決定出口；這堂課可逐段對照轉送前後的標頭。|Two hosts in the same VLAN use ARP to resolve a MAC address. The switch learns source MACs and forwards by destination MAC. Compare the headers on either side of the switch.',`
+主機決定目的 IP 在本地|Host selects an on-link destination|A 與 B 都在 192.0.2.0/24、VLAN 10。A 先做路由判斷，確定 B 在本地；若鄰居快取沒有 B 的 MAC，才對 B 的 IP 發 ARP。|A and B are in 192.0.2.0/24 on VLAN 10. A first determines that B is on-link. It uses ARP for B only if the neighbor cache has no mapping.
+ARP 廣播與來源 MAC 學習|Broadcast ARP and learn the source MAC|交換器從 p1 收到 ARP Request，學到 A 的來源 MAC 屬於 VLAN 10、p1。廣播只泛洪到同 VLAN 其他可轉送的埠；圖將 p2、p3 的兩份副本依序播放，實際不必串行。|The switch receives the ARP Request on p1 and learns A's source MAC on VLAN 10, p1. It floods to other forwarding ports in this VLAN. The animation plays the p2 and p3 copies one after the other for clarity.
+ARP 回覆與已知單播|ARP reply and known unicast|B 回覆自己的 IP 與 MAC。交換器在 VLAN 10 的 p2 學到 B，再依已知的 A 目的 MAC，只由 p1 送出。A 更新鄰居快取；旁站不收到這筆單播。|B replies with its IP and MAC. The switch learns B on VLAN 10, p2 and sends the reply only out p1 because it knows A's destination MAC. A updates its neighbor cache; the third host does not receive the unicast.
+轉送資料：兩側標頭相同|Forward data without changing the headers|A 把 UDP／IPv4 封包封入送給 B 的乙太網路訊框；交換器只由 p2 送出。此例是未標記的純二層轉送，來源與目的 MAC、IP、TTL 和 IPv4 標頭檢查碼都不變。|A wraps the UDP/IPv4 packet in an Ethernet frame addressed to B. The switch forwards only out p2. In this untagged Layer 2 example, MACs, IPs, TTL and the IPv4 header checksum remain unchanged.
+分清 MAC 表與 ARP 快取|Distinguish the MAC table from the ARP cache|交換器的 MAC 表記錄 VLAN＋MAC → 埠；主機的 ARP 快取記錄 IPv4 → MAC。廣播與未知單播不是同一種地址，但本例設定下都不回送至入埠；未知單播未在此播放。|The switch's MAC table maps VLAN and MAC to a port. The host's ARP cache maps IPv4 to MAC. Broadcast and unknown unicast use different addresses; under this example's settings neither floods back to the ingress port. Unknown unicast is not animated.`);
+
+  add('l3-forwarding','base','L3 Forwarding','路由器如何轉送 IPv4 封包｜跨兩個子網|How a router forwards IPv4 packets across subnets','3','無固定連接埠|No fixed port','Ethernet II · ARP / IPv4','RFC 1812 · RFC 826',`A 要把 IPv4 封包送往不同子網的 B。動畫分開顯示「送給誰的 MAC」與「封包要去的 IP」，並比較路由器前後的乙太標頭及 TTL。本例不啟用 NAT 或 Proxy ARP。|A sends an IPv4 packet to B on a different subnet. The animation separates the frame's MAC destination from the packet's IP destination and compares headers across the router. No NAT or Proxy ARP is enabled.`,`
+主機選擇預設閘道|Host chooses the default gateway|A 位於 192.0.2.0/24，發現 B 的 198.51.100.20 不在本地。本例沒有更明確的主機路由，因此選 192.0.2.1 作為下一跳。是主機路由決策，不是 ARP 自己選路。|A is in 192.0.2.0/24 and B's 198.51.100.20 is off-link. A has no more specific route, so it selects 192.0.2.1 as its next hop. Host routing makes this decision, not ARP.
+只在左側解析閘道 MAC|Resolve the gateway on the left link|A 廣播詢問 192.0.2.1，R1 左介面用自己的 IP 與 MAC 單播回覆。A 快取的是閘道 IP → 閘道 MAC，不是 B 的 IP → 閘道 MAC；這筆廣播不過路由器。|A broadcasts for 192.0.2.1, and the left interface of R1 replies with its own IP and MAC. A caches the gateway's IP-to-MAC mapping, not B's. This ARP broadcast does not cross the router.
+送到 R1，但 IP 目的地是 B|Send to R1 while keeping B as the IP destination|左側訊框的目的 MAC 是 R1 左介面，目的 IP 仍是 B。R1 取出 IPv4 封包，依目的 IP 做最長前綴比對，命中直連的 198.51.100.0/24，比預設路由更明確。|The frame is addressed to the left interface of R1, but the destination IP remains B. R1 extracts the IPv4 packet and applies longest-prefix match. The connected 198.51.100.0/24 is more specific than the default route.
+在右側重新發起 ARP|Resolve B with a new ARP on the right|R1 的右介面 198.51.100.1 尚不知道 B 的 MAC，所以在右側發出新的 ARP Request，B 回覆自己的 MAC。這不是把左側 ARP 廣播轉送過來。|R1's right interface, 198.51.100.1, does not know B's MAC, so it originates a new ARP Request on the right link. B replies. This is not the left link's broadcast relayed across R1.
+改封乙太標頭，更新 TTL|Re-encapsulate and update TTL|R1 用右介面的 MAC 當來源、B 的 MAC 當目的，重新封裝後送出。比較第 3、6 筆：來源及目的 IP 不變，TTL 由 64 減至 63，IPv4 標頭檢查碼也更新。|R1 builds a new Ethernet frame using its right-interface MAC as source and B's MAC as destination. Compare rows 3 and 6: the IP endpoints stay the same, TTL drops from 64 to 63, and the IPv4 header checksum is updated.
+哪些情況不會轉送|When forwarding does not occur|TTL 用盡時不得繼續轉送；通常回送 ICMP Time Exceeded，仍受 ICMP 產生規則限制。如果無路由或鄰居解析失敗，流程也不同。本課動畫只呈現成功案例。|If TTL expires, the router does not forward the packet and normally sends ICMP Time Exceeded, subject to ICMP generation rules. Missing routes and failed neighbor resolution are separate cases. This animation shows the success path.`);
 })(globalThis.ExplorerCatalog);
 </script>
 <script>
@@ -941,6 +966,38 @@ globalThis.ExplorerFlows = {
   };
   Object.assign(globalThis.ExplorerFlows,{'sdwan-dtls':make(true),'sdwan-tls':make(false)});
 })();
+
+// Forwarding compares individual wire segments. Physical hops are not packet header addresses.
+(() => {
+  const ip={a:'192.0.2.10',b:'192.0.2.20',remote:'198.51.100.20',c:'192.0.2.30',left:'192.0.2.1',right:'198.51.100.1'};
+  const mac={a:'02:00:00:00:00:0a',b:'02:00:00:00:00:0b',left:'02:00:00:00:01:01',right:'02:00:00:00:02:01',broadcast:'ff:ff:ff:ff:ff:ff'};
+  const arp=(step,from,to,ms,src,dst,smac,dmac,request,info)=>[step,from,to,ms,src,dst,'ARP',request?'ARP Request':'ARP Reply',info,'60 B','violet',0,undefined,{forwarding:true,smac,dmac}];
+  const data=(step,from,to,ms,src,dst,smac,dmac,ttl,tag)=>[step,from,to,ms,src,dst,'UDP',tag,`49152 → 50000 · TTL=${ttl} · Len=18`,'60 B','green',0,undefined,{forwarding:true,smac,dmac,datagramId:0x3001}];
+  const l2Arp=(from,to,ms,request,info)=>arp(request?1:2,from,to,ms,request?ip.a:ip.b,request?ip.b:ip.a,request?mac.a:mac.b,request?mac.broadcast:mac.a,request,info);
+  Object.assign(globalThis.ExplorerFlows,{
+    'l2-forwarding':[null,[['hostA','Host A',ip.a],['hostB','Host B',ip.b],['switch','Switch','VLAN 10'],['hostC','Host C',ip.c]],[
+      l2Arp('hostA','switch',0,true,'p1 ingress · learn source MAC'),
+      l2Arp('switch','hostB',1,true,'p2 egress · broadcast copy'),
+      l2Arp('switch','hostC',1,true,'p3 egress · same broadcast, no reply from C'),
+      l2Arp('hostB','switch',10,false,'p2 ingress · learn source MAC'),
+      l2Arp('switch','hostA',11,false,'p1 egress only · known unicast'),
+      data(3,'hostA','switch',20,ip.a,ip.b,mac.a,mac.b,64,'Switch ingress'),
+      data(3,'switch','hostB',21,ip.a,ip.b,mac.a,mac.b,64,'Switch egress')
+    ],{forwarding:{pair:[5,6],step:3},map:{hostA:[.17,.45],switch:[.49,.45],hostB:[.83,.32],hostC:[.83,.72]},links:[
+      ['hostA','switch','normal',1,'control',3,'primary'],['switch','hostB','normal',1,'control',3,'primary'],['switch','hostC','normal',1,'control',2,'normal']
+    ],linkLabels:['p1','p2','p3']}],
+    'l3-forwarding':[null,[['hostA','Host A',ip.a],['r1','R1','IPv4'],['hostB','Host B',ip.remote]],[
+      arp(1,'hostA','r1',0,ip.a,ip.left,mac.a,mac.broadcast,true,'Left link · who has the gateway?'),
+      arp(1,'r1','hostA',2,ip.left,ip.a,mac.left,mac.a,false,'Left link · gateway MAC'),
+      data(2,'hostA','r1',10,ip.a,ip.remote,mac.a,mac.left,64,'Router ingress'),
+      arp(3,'r1','hostB',11,ip.right,ip.remote,mac.right,mac.broadcast,true,'Right link · new ARP for B'),
+      arp(3,'hostB','r1',13,ip.remote,ip.right,mac.b,mac.right,false,'Right link · B replies'),
+      data(4,'r1','hostB',15,ip.a,ip.remote,mac.right,mac.b,63,'Router egress')
+    ],{forwarding:{pair:[2,5],step:4},map:{hostA:[.17,.51],r1:[.50,.51],hostB:[.83,.51]},links:[
+      ['hostA','r1','normal',1,'control',2,'primary',3,'normal',4,'primary'],['r1','hostB','normal',3,'control',4,'primary']
+    ],linkLabels:['192.0.2.0/24','198.51.100.0/24']}]
+  });
+})();
 </script>
 <script>
 'use strict';
@@ -965,7 +1022,8 @@ globalThis.ExplorerFlows = {
     ...Object.fromEntries([1,2,3,4].map(n=>['r'+n,['R'+n,'R'+n,'','router']])),
     ...Object.fromEntries([1,2,3].map(n=>['sw'+n,['SW'+n,'SW'+n,'','switch']])),
     edgeA:['Edge A','Edge A','','router'],edgeB:['Edge B','Edge B','','router'],ctrl:['Controller','Controller','','rack'],
-    wanEdge:['WAN Edge','WAN Edge','','router'],validator:['Validator','Validator','','shield']
+    wanEdge:['WAN Edge','WAN Edge','','router'],validator:['Validator','Validator','','shield'],
+    hostA:['主機 A','Host A','','laptop'],hostB:['主機 B','Host B','','laptop'],hostC:['主機 C','Host C','','laptop']
   };
   const names = {
     'SIP Server':'SIP 伺服器', 'Their Laptop':'對方的筆記型電腦', 'Access Point':'無線基地台', 'Home Router':'家用路由器',
@@ -1062,9 +1120,10 @@ globalThis.ExplorerFlows = {
     return part('DNS',[...head,...question,...answer],fields,'violet');
   }
   function arp(p) {
-    const req=/request/i.test(p.tag), a=mac(p.src,p.from), b=req?zero(6): mac(p.dst,p.to);
-    const sip=p.from==='lan'?[192,168,1,20]:p.from==='router'?[192,168,1,1]:[192,168,1,10];
-    const tip=p.lesson==='ethernet'&&req?[192,168,1,20]:req?[192,168,1,1]:[192,168,1,10];
+    const hop=p.sample?.forwarding?p.sample:null;
+    const req=/request/i.test(p.tag), a=mac(hop?.smac??p.src,p.from), b=req?zero(6):mac(hop?.dmac??p.dst,p.to);
+    const sip=hop?v4(p.src):p.from==='lan'?[192,168,1,20]:p.from==='router'?[192,168,1,1]:[192,168,1,10];
+    const tip=hop?v4(p.dst):p.lesson==='ethernet'&&req?[192,168,1,20]:req?[192,168,1,1]:[192,168,1,10];
     return part('ARP',[0,1,8,0,6,4,0,req?1:2,...a,...sip,...b,...tip],[field('Hardware type',0,2,'1 · Ethernet'),field('Operation',6,2,req?'1 · Request':'2 · Reply'),field('Sender MAC',8,6,macText(a)),field('Sender IP',14,4,sip.join('.')),field('Target MAC',18,6,macText(b)),field('Target IP',24,4,tip.join('.'))],'violet');
   }
   function cappedBody(p, overhead=42) {
@@ -1092,7 +1151,7 @@ globalThis.ExplorerFlows = {
   }
   function upper(p) {
     const {proto,info,tag,src,dst,index}=p, n=cappedBody(p), response=p.color==='violet'||/Reply|Response|Offer|ACK/.test(info);
-    if(p.sample)return controlRecord(p);
+    if(p.sample&&!p.sample.forwarding)return controlRecord(p);
     if(proto==='OSPF') {
       const type={Hello:1,DBD:2,LSR:3,LSU:4,LSAck:5}[tag];
       const [id,neighbor]=[p.from,p.to].map(k=>[192,0,2,Number(k.slice(1))]);
@@ -1277,12 +1336,13 @@ globalThis.ExplorerFlows = {
     return {proto,part:part('TCP',buf,f,'teal')};
   }
   function ethernet(p, type) {
-    const a=mac(p.src,p.from), multicast=['OSPF','EIGRP'].includes(p.proto)&&p.dst.startsWith('224.');
-    const b=multicast?[1,0,0x5e,0,0,v4(p.dst)[3]]:mac(p.dst,p.to);
+    const hop=p.sample?.forwarding?p.sample:null;
+    const a=mac(hop?.smac??p.src,p.from), multicast=['OSPF','EIGRP'].includes(p.proto)&&p.dst.startsWith('224.');
+    const b=multicast?[1,0,0x5e,0,0,v4(p.dst)[3]]:mac(hop?.dmac??p.dst,p.to);
     return part('Ethernet II',[...b,...a,...u16(type)],[field('Destination MAC',0,6,macText(b)),field('Source MAC',6,6,macText(a)),field('EtherType',12,2,hex(type,4))],'slate');
   }
   function ipv4(p,a,b,proto,upper,length) {
-    const ttl=readNumber(p.info,'TTL',p.from==='client'?128:64), id=0x2070+p.index;
+    const ttl=readNumber(p.info,'TTL',p.from==='client'?128:64), id=p.sample?.datagramId??(0x2070+p.index);
     const buf=[0x45,0,...u16(20+length),...u16(id),0x40,0,ttl,proto,0,0,...a,...b];
     const cs=checksum(buf); buf.splice(10,2,...u16(cs));
     return part('IPv4',buf,[field('Version / header size',0,1,'4 / 20 B'),field('DSCP / ECN',1,1,'0 / 0'),field('Total length',2,2,`${20+length} B`),field('Identification',4,2,hex(id,4)),field('Flags',6,2,'0x4000 · DF'),field('TTL',8,1,String(ttl)),field('Protocol',9,1,`${proto} · ${upper}`),field('Header checksum',10,2,hex(cs,4)),field('Source IP',12,4,a.join('.')),field('Destination IP',16,4,b.join('.'))],'blue');
@@ -1601,14 +1661,15 @@ globalThis.ExplorerFlows = {
     return {w,h,small,scene,edges,names,size,coords,demo:lesson.demo};
   }
   const straight=points=>`M${points.map(p=>p.join(' ')).join('L')}`;
-  function demoLink(coords,link,index,t) {
+  function demoLink(coords,link,index,t,label,labelOffset) {
     const [a,b]=link, points=[coords[a],coords[b]], [x,y]=points[0].map((n,i)=>(n+points[1][i])/2);
-    return `<g data-demo-link="${index}" data-state="${demoLinkState(link,-1)}"><path class="link" d="${straight(points)}"/><g class="demo-marker" transform="translate(${x} ${y})"><path class="demo-down" d="M-4-4 4 4m-8 0 8-8"><title>${esc(t('demoDown'))}</title></path><path class="demo-blocked" d="M-3-5v10m6-10v10"><title>${esc(t('demoBlocked'))}</title></path></g></g>`;
+    return `<g data-demo-link="${index}" data-state="${demoLinkState(link,-1)}"><path class="link" d="${straight(points)}"/><g class="demo-marker" transform="translate(${x} ${y})"><path class="demo-down" d="M-4-4 4 4m-8 0 8-8"><title>${esc(t('demoDown'))}</title></path><path class="demo-blocked" d="M-3-5v10m6-10v10"><title>${esc(t('demoBlocked'))}</title></path></g>${label?`<text class="forwarding-link-label" text-anchor="middle" x="${x}" y="${y+labelOffset}">${esc(label)}</text>`:''}</g>`;
   }
   function network(lesson,layout,txt,t) {
     const {w,h,small,scene,edges,names,size,coords,demo}=layout;
     const erspan=lesson.id==='erspan';
-    const links=demo?demo.links.map((link,i)=>demoLink(coords,link,i,t)).join(''):edges.map(([a,b])=>{
+    const subnetOffset=lesson.id==='l3-forwarding'&&small?Math.min(size*.5+39,h*.4):17;
+    const links=demo?demo.links.map((link,i)=>demoLink(coords,link,i,t,demo.linkLabels?.[i],subnetOffset)).join(''):edges.map(([a,b])=>{
       const kind=erspan?(b==='router'||b==='analyzer'?' mirror-link c-violet':' original-link c-green'):'';
       return `<path class="link${kind}" d="${roundPath(linkPoints(coords[a],coords[b]))}"/>`;
     }).join('');
@@ -1628,8 +1689,8 @@ globalThis.ExplorerFlows = {
     }).join('');
     const title=n=>txt(scene[n].title);
     const desc=erspan?`${t('erspanOriginal')}: ${['client','switch','lan'].map(title).join(' → ')}. ${t('erspanMirror')}: ${['switch','router','analyzer'].map(title).join(' → ')}.`:names.map(title).join(' · ');
-    const labels=erspan?['erspanOriginal','erspanMirror']:demo?.control?['demoProtected','demoHandshake']:lesson.id==='omp'?['demoIpsec','demoOmpControl']:demo?['demoData','demoControl']:null;
-    const key=labels?`<g class="${erspan?'erspan-key':'demo-key'}" aria-hidden="true"><path class="link original-link c-green" d="M12 17h20"/><text x="39" y="21">${esc(t(labels[0]))}</text><path class="link mirror-link c-violet" d="M145 17h20"/><text x="172" y="21">${esc(t(labels[1]))}</text></g>`:'';
+    const labels=erspan?['erspanOriginal','erspanMirror']:demo?.forwarding?['demoData',null]:demo?.control?['demoProtected','demoHandshake']:lesson.id==='omp'?['demoIpsec','demoOmpControl']:demo?['demoData','demoControl']:null;
+    const key=labels?`<g class="${erspan?'erspan-key':'demo-key'}" aria-hidden="true"><path class="link original-link c-green" d="M12 17h20"/><text x="39" y="21">${esc(t(labels[0]))}</text><path class="link mirror-link c-violet" d="M145 17h20"/><text x="172" y="21">${labels[1]?esc(t(labels[1])):'ARP'}</text></g>`:'';
     return `<svg class="network-svg${small?' is-compact':''}" viewBox="0 0 ${w} ${h}" role="img" aria-labelledby="network-title network-description" focusable="false"><title id="network-title">${esc(lesson.name+' · '+t('network'))}</title><desc id="network-description">${esc(desc)}</desc><g class="network-world"><g class="topology-links">${links}</g><g class="network-tracks" aria-hidden="true"></g>${nodes}<g class="network-tokens" aria-hidden="true"></g></g>${key}</svg>`;
   }
   function networkFlight(layout,packet) {
@@ -1695,6 +1756,7 @@ globalThis.ExplorerFlows = {
     erspanSecurityNote:'GRE 封裝不會加密副本；只應在受控的監控網路傳輸。',
     demoDown:'鏈路中斷', demoBlocked:'阻擋資料', demoControl:'控制訊息', demoData:'資料流量', demoPorts:'連接埠', demoOmpControl:'OMP 控制', demoIpsec:'IPsec 資料',
     demoProtected:'受保護控制', demoHandshake:'安全交握', compareTls:'切換至 TLS 控制連線', compareDtls:'切換至 DTLS 控制連線',
+    forwardCompare:'比較入埠與出埠標頭', forwardAcross:'左欄：入埠 · 右欄：出埠', forwardSame:'不變', forwardChanged:'有變', compareL2:'切換至 L2 Forwarding', compareL3:'切換至 L3 Forwarding',
     wireTime:'封包時間', wireTimeNote:'範例封包的相對時間，不隨動畫播放倍率改變。',
     ready:'待播放', reading:'閱讀步驟', transit:'傳送中', arrived:'已抵達', dropped:'途中遺失', paused:'已暫停', stepDone:'本步結束',
     playStep:'播放本步', replayStep:'重播本步', playStepTip:'只播放目前這個步驟，結束後停留；按主播放鍵可接續後續步驟。',
@@ -1722,6 +1784,7 @@ globalThis.ExplorerFlows = {
     erspanSecurityNote:'GRE does not encrypt the copy. Send it only across a controlled monitoring network.',
     demoDown:'Link down', demoBlocked:'Data blocked', demoControl:'Control messages', demoData:'Data traffic', demoPorts:'Ports', demoOmpControl:'OMP control', demoIpsec:'IPsec data',
     demoProtected:'Protected control', demoHandshake:'Secure handshake', compareTls:'Switch to TLS control', compareDtls:'Switch to DTLS control',
+    forwardCompare:'Compare ingress and egress headers', forwardAcross:'Left: ingress · Right: egress', forwardSame:'Same', forwardChanged:'Changed', compareL2:'Switch to L2 Forwarding', compareL3:'Switch to L3 Forwarding',
     wireTime:'Wire time', wireTimeNote:'Relative time in the packet sample; playback speed does not change it.',
     ready:'Ready', reading:'Read the step', transit:'In transit', arrived:'Arrived', dropped:'Dropped in transit', paused:'Paused', stepDone:'Step finished',
     playStep:'Play this step', replayStep:'Replay step', playStepTip:'Play only the current step and stop at the end. The main Play button continues through the lesson.',
@@ -1841,6 +1904,12 @@ globalThis.ExplorerSimplified = {
   "受保護控制": "受保护控制",
   "切換至 TLS 控制連線": "切换至 TLS 控制连接",
   "切換至 DTLS 控制連線": "切换至 DTLS 控制连接",
+  "比較入埠與出埠標頭": "比较入端口与出端口标头",
+  "左欄：入埠 · 右欄：出埠": "左栏：入端口 · 右栏：出端口",
+  "不變": "不变",
+  "有變": "有变",
+  "切換至 L2 Forwarding": "切换至 L2 Forwarding",
+  "切換至 L3 Forwarding": "切换至 L3 Forwarding",
   "封包時間": "数据包时间",
   "範例封包的相對時間，不隨動畫播放倍率改變。": "范例数据包的相对时间，不随动画播放倍率改变。",
   "閱讀步驟": "阅读步骤",
@@ -2616,6 +2685,35 @@ globalThis.ExplorerSimplified = {
   "Edge 與 Controller 建立 OMP 對等關係。Manager 的 NETCONF 另走其控制通道；Edge 間的使用者流量不繞 Controller。": "Edge 与 Controller 创建 OMP 对等关系。Manager 的 NETCONF 另走其控制信道；Edge 间的用户流量不绕 Controller。",
   "用時序比較兩種模式": "用时序比较两种模式",
   "回到總覽切換 DTLS 課程，比較 UDP Cookie／重送與 TCP 三向交握。動畫間隔是閱讀節奏，不是實際逾時值或防火牆規則。": "回到总览切换 DTLS 课程，比较 UDP Cookie／重送与 TCP 三向交握。动画间隔是阅读节奏，不是实际逾时值或防火墙规则。",
+  "交換器如何轉送乙太網路訊框｜同一 VLAN": "交换器如何转送以太网路帧｜同一 VLAN",
+  "同一 VLAN 的兩台主機先用 ARP 找彼此的 MAC。交換器學來源 MAC、以目的 MAC 決定出口；這堂課可逐段對照轉送前後的標頭。": "同一 VLAN 的两台主机先用 ARP 找彼此的 MAC。交换器学来源 MAC、以目的 MAC 决定出口；这堂课可逐段对照转送前后的标头。",
+  "無固定連接埠": "无固定连接端口",
+  "主機決定目的 IP 在本地": "主机决定目的 IP 在本地",
+  "A 與 B 都在 192.0.2.0/24、VLAN 10。A 先做路由判斷，確定 B 在本地；若鄰居快取沒有 B 的 MAC，才對 B 的 IP 發 ARP。": "A 与 B 都在 192.0.2.0/24、VLAN 10。A 先做路由判断，确定 B 在本地；若邻居缓存没有 B 的 MAC，才对 B 的 IP 发 ARP。",
+  "ARP 廣播與來源 MAC 學習": "ARP 广播与来源 MAC 学习",
+  "交換器從 p1 收到 ARP Request，學到 A 的來源 MAC 屬於 VLAN 10、p1。廣播只泛洪到同 VLAN 其他可轉送的埠；圖將 p2、p3 的兩份副本依序播放，實際不必串行。": "交换器从 p1 收到 ARP Request，学到 A 的来源 MAC 属于 VLAN 10、p1。广播只泛洪到同 VLAN 其他可转送的端口；图将 p2、p3 的两份副本依序播放，实际不必串行。",
+  "ARP 回覆與已知單播": "ARP 回复与已知单播",
+  "B 回覆自己的 IP 與 MAC。交換器在 VLAN 10 的 p2 學到 B，再依已知的 A 目的 MAC，只由 p1 送出。A 更新鄰居快取；旁站不收到這筆單播。": "B 回复自己的 IP 与 MAC。交换器在 VLAN 10 的 p2 学到 B，再依已知的 A 目的 MAC，只由 p1 送出。A 更新邻居缓存；旁站不收到这笔单播。",
+  "轉送資料：兩側標頭相同": "转送数据：两侧标头相同",
+  "A 把 UDP／IPv4 封包封入送給 B 的乙太網路訊框；交換器只由 p2 送出。此例是未標記的純二層轉送，來源與目的 MAC、IP、TTL 和 IPv4 標頭檢查碼都不變。": "A 把 UDP／IPv4 数据包封入送给 B 的以太网路帧；交换器只由 p2 送出。此例是未标记的纯二层转送，来源与目的 MAC、IP、TTL 和 IPv4 标头检查码都不变。",
+  "分清 MAC 表與 ARP 快取": "分清 MAC 表与 ARP 缓存",
+  "交換器的 MAC 表記錄 VLAN＋MAC → 埠；主機的 ARP 快取記錄 IPv4 → MAC。廣播與未知單播不是同一種地址，但本例設定下都不回送至入埠；未知單播未在此播放。": "交换器的 MAC 表记录 VLAN＋MAC → 端口；主机的 ARP 缓存记录 IPv4 → MAC。广播与未知单播不是同一种地址，但本例设置下都不回送至入端口；未知单播未在此播放。",
+  "主機 A": "主机 A",
+  "主機 B": "主机 B",
+  "主機 C": "主机 C",
+  "路由器如何轉送 IPv4 封包｜跨兩個子網": "路由器如何转送 IPv4 数据包｜跨两个子网",
+  "A 要把 IPv4 封包送往不同子網的 B。動畫分開顯示「送給誰的 MAC」與「封包要去的 IP」，並比較路由器前後的乙太標頭及 TTL。本例不啟用 NAT 或 Proxy ARP。": "A 要把 IPv4 数据包送往不同子网的 B。动画分开显示「送给谁的 MAC」与「数据包要去的 IP」，并比较路由器前后的乙太标头及 TTL。本例不激活 NAT 或 Proxy ARP。",
+  "主機選擇預設閘道": "主机选择缺省闸道",
+  "A 位於 192.0.2.0/24，發現 B 的 198.51.100.20 不在本地。本例沒有更明確的主機路由，因此選 192.0.2.1 作為下一跳。是主機路由決策，不是 ARP 自己選路。": "A 位于 192.0.2.0/24，发现 B 的 198.51.100.20 不在本地。本例没有更明确的主机路由，因此选 192.0.2.1 作为下一跳。是主机路由决策，不是 ARP 自己选路。",
+  "只在左側解析閘道 MAC": "只在左侧解析闸道 MAC",
+  "A 廣播詢問 192.0.2.1，R1 左介面用自己的 IP 與 MAC 單播回覆。A 快取的是閘道 IP → 閘道 MAC，不是 B 的 IP → 閘道 MAC；這筆廣播不過路由器。": "A 广播询问 192.0.2.1，R1 左接口用自己的 IP 与 MAC 单播回复。A 缓存的是闸道 IP → 闸道 MAC，不是 B 的 IP → 闸道 MAC；这笔广播不过路由器。",
+  "左側訊框的目的 MAC 是 R1 左介面，目的 IP 仍是 B。R1 取出 IPv4 封包，依目的 IP 做最長前綴比對，命中直連的 198.51.100.0/24，比預設路由更明確。": "左侧帧的目的 MAC 是 R1 左接口，目的 IP 仍是 B。R1 取出 IPv4 数据包，依目的 IP 做最长前缀比对，命中直连的 198.51.100.0/24，比缺省路由更明确。",
+  "在右側重新發起 ARP": "在右侧重新发起 ARP",
+  "R1 的右介面 198.51.100.1 尚不知道 B 的 MAC，所以在右側發出新的 ARP Request，B 回覆自己的 MAC。這不是把左側 ARP 廣播轉送過來。": "R1 的右接口 198.51.100.1 尚不知道 B 的 MAC，所以在右侧发出新的 ARP Request，B 回复自己的 MAC。这不是把左侧 ARP 广播转送过来。",
+  "改封乙太標頭，更新 TTL": "改封乙太标头，更新 TTL",
+  "R1 用右介面的 MAC 當來源、B 的 MAC 當目的，重新封裝後送出。比較第 3、6 筆：來源及目的 IP 不變，TTL 由 64 減至 63，IPv4 標頭檢查碼也更新。": "R1 用右接口的 MAC 当来源、B 的 MAC 当目的，重新封装后送出。比较第 3、6 笔：来源及目的 IP 不变，TTL 由 64 减至 63，IPv4 标头检查码也更新。",
+  "哪些情況不會轉送": "哪些情况不会转送",
+  "TTL 用盡時不得繼續轉送；通常回送 ICMP Time Exceeded，仍受 ICMP 產生規則限制。如果無路由或鄰居解析失敗，流程也不同。本課動畫只呈現成功案例。": "TTL 用尽时不得继续转送；通常回送 ICMP Time Exceeded，仍受 ICMP 产生规则限制。如果无路由或邻居解析失败，流程也不同。本课动画只呈现成功案例。",
   "文字標頭＋選用本文": "文本标头＋选用本文"
 };
 </script>
@@ -2757,6 +2855,10 @@ globalThis.ExplorerSimplified = {
     stp:'https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/17-18/configuration_guide/lyr2/b_1718_lyr2_9300_cg/configuring_spanning_tree_protocol.html',
     omp:'https://www.cisco.com/c/en/us/td/docs/solutions/CVD/SDWAN/cisco-sdwan-design-guide.html#ControlPlane'};
   function reference(l) {
+    if(l.demo?.forwarding){
+      const arp='<a href="https://www.rfc-editor.org/info/rfc826" target="_blank" rel="noopener noreferrer">RFC 826</a>';
+      return (l.id==='l2-forwarding'?'<a href="https://www.cisco.com/c/en/us/support/docs/switches/catalyst-6000-series-switches/23563-143.html" target="_blank" rel="noopener noreferrer">Cisco · MAC forwarding</a>':'<a href="https://www.rfc-editor.org/info/rfc1812" target="_blank" rel="noopener noreferrer">RFC 1812</a>')+'<br>'+arp;
+    }
     if(l.demo?.control){
       const refs=l.id==='sdwan-dtls'?[6347]:[5246,9293];
       return `<a href="${officialLink.omp}" target="_blank" rel="noopener noreferrer">${esc(l.reference)}</a>`+refs.map(n=>`<br><a href="https://www.rfc-editor.org/info/rfc${n}" target="_blank" rel="noopener noreferrer">RFC ${n}</a>`).join('');
@@ -2769,6 +2871,16 @@ globalThis.ExplorerSimplified = {
     return esc(l.reference);
   }
   const meta=(key,v,mono=false)=>`<div><dt>${esc(t(key))}</dt><dd${mono?' class="mono"':''}>${v}</dd></div>`;
+  function forwardingCompare(l,i) {
+    const lesson=l.demo?.forwarding;
+    if(!lesson||(i!==-1&&i!==lesson.step))return '';
+    const fields=lesson.pair.map(n=>Object.fromEntries(decode(l.packets[n]).layers.slice(0,2).flatMap(layer=>layer.fields.map(f=>[f.label,f.value]))));
+    const rows=['Source MAC','Destination MAC','Source IP','Destination IP','TTL','Header checksum'].map(k=>{
+      const [a,b]=fields.map(f=>f[k]);
+      return `<div class="forwarding-field" data-changed="${a!==b}"><dt>${esc(lang.field(k,st.lang))} <small>${esc(t(a===b?'forwardSame':'forwardChanged'))}</small></dt><dd><code dir="ltr">${esc(a)}</code><span aria-hidden="true">→</span><code dir="ltr">${esc(b)}</code></dd></div>`;
+    }).join('');
+    return `<details class="forwarding-compare"${i===lesson.step?' open':''}><summary>${esc(t('forwardCompare'))}</summary><p>${esc(t('forwardAcross'))}</p><dl>${rows}</dl></details>`;
+  }
   function renderOverview(){
     const l=st.lesson, i=st.stage, step=l.steps[i];
     $('overview-heading').textContent=t(step?'details':'overview');$('to-overview').hidden=!step;
@@ -2780,8 +2892,10 @@ globalThis.ExplorerSimplified = {
     const packets=l.packets.filter(x=>x.step===i);
     const stepActors=step?[...new Set(packets.flatMap(p=>[p.from,p.to]))]:[];
     const endpointList=stepActors.length?`<ul class="overview-endpoints">${stepActors.map(n=>{const a=l.actors[n];return `<li>${icon('packet')}<span>${esc(txt(a.title))}<small dir="ltr">${esc(a.address)}</small></span></li>`;}).join('')}</ul>`:'';
-    const compare=!step&&l.demo?.control?`<button class="compare-control" type="button" data-control-lesson="${l.id==='sdwan-dtls'?'sdwan-tls':'sdwan-dtls'}">${esc(t(l.id==='sdwan-dtls'?'compareTls':'compareDtls'))}</button>`:'';
-    $('overview-content').innerHTML=u+(step?endpointList:'')+compare+`<dl class="overview-meta">${basics}${step?'':http+plus}${meta('defined',reference(l))}</dl>`;
+    const counterpart=l.demo?.control?(l.id==='sdwan-dtls'?['sdwan-tls','compareTls']:['sdwan-dtls','compareDtls']):
+      l.demo?.forwarding?(l.id==='l2-forwarding'?['l3-forwarding','compareL3']:['l2-forwarding','compareL2']):null;
+    const compare=!step&&counterpart?`<button class="compare-control" type="button" data-control-lesson="${counterpart[0]}">${esc(t(counterpart[1]))}</button>`:'';
+    $('overview-content').innerHTML=u+compare+forwardingCompare(l,i)+(step?endpointList:'')+`<dl class="overview-meta">${basics}${step?'':http+plus}${meta('defined',reference(l))}</dl>`;
   }
   function renderLanguage(){
     $('language-options').innerHTML=lang.locales.map(([id,code,name])=>`<button type="button" data-language="${id}" aria-pressed="${id===st.lang}" lang="${id==='tw'?'zh-Hant':id==='cn'?'zh-Hans':id}"><span class="lang-code">${code}</span><span>${esc(name)}</span>${id===st.lang?icon('check'):''}</button>`).join('')+(!lang.full(st.lang)?`<p>${esc(t('alternateLesson'))}</p>`:'');
@@ -2803,7 +2917,7 @@ globalThis.ExplorerSimplified = {
     box.querySelector('[data-action=speed]').value=String(speeds[st.speed]);
   }
   function renderLegend(){
-    const main=st.lesson.demo?.control?{teal:'TCP',violet:t('demoHandshake'),green:t('demoProtected')}:
+    const main=st.lesson.demo?.forwarding?{violet:'ARP',green:t('demoData')}:st.lesson.demo?.control?{teal:'TCP',violet:t('demoHandshake'),green:t('demoProtected')}:
       st.lesson.demo?{violet:st.lesson.id==='omp'?t('demoOmpControl'):t('demoControl'),green:st.lesson.id==='omp'?t('demoIpsec'):t('demoData')}:st.lesson.id==='erspan'?{green:t('erspanOriginal'),violet:t('erspanMirror')}:{blue:st.lesson.packets.some(p=>p.proto==='DNS')?'DNS':t('exchange'),green:st.lesson.packets.some(p=>p.proto==='TCP')?'TCP':t('control'),amber:t('request'),violet:t('response'),teal:st.lesson.packets.find(p=>p.color==='teal')?.proto||'UDP',slate:st.lesson.packets.find(p=>p.color==='slate')?.proto||t('exchange')};
     $('legend').innerHTML=Object.keys(main).filter(k=>st.lesson.packets.some(p=>p.color===k)).map(k=>`<span><i class="legend-dot c-${k}"></i>${esc(main[k])}</span>`).join('');
   }
