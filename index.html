@@ -281,6 +281,65 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 @media (prefers-reduced-motion:no-preference){.packet-token,.seq-event.in-flight .seq-token,.network-flight .packet-trail,.seq-event.in-flight .packet-trail{display:block}}
 @media (prefers-reduced-motion:reduce){.network-world{transform:none!important}.focus-callout,.launch-ring,.stage-caption::before{display:none!important}.caption-detail{opacity:1;transform:none}.packet-trace{display:none}.network-flight:is([data-flight-state=arrived],[data-flight-state=dropped]) .packet-trace,.network-flight[data-flight-state=dropped] .static-drop{display:block}.seq-event.in-flight[data-flight-state=transit] .message{opacity:1}}
 @media print{.toolbar,.stage-head,.controls,.footer,.inspector-note,.catalog-scrim{display:none!important}.workspace{height:auto;min-height:420px;grid-template-rows:390px auto}.stage{height:385px}.packet-scroll,.overview-content{overflow:visible!important;max-height:none}.topbar{print-color-adjust:exact}.packet-table{min-width:0;font-size:9px}}
+
+/* Optical bench: diffuse depth stays behind sharp annotations. */
+:root{--glass-edge:color-mix(in srgb,var(--border) 72%,white);--glass-face:color-mix(in srgb,var(--paper) 91%,transparent);--optical-floor:#e5f2fa;--optical-center:#f7fcff;--optical-grid:#6b9dbc24;--settling:cubic-bezier(.2,.82,.27,1.12);--ribbon-a:#007a94;--ribbon-b:#8155c6;--ribbon-c:#c46a18}
+:root[data-theme=dark]{--glass-edge:#3a536a;--optical-floor:#0a1928;--optical-center:#16364b;--optical-grid:#68b3d22a;--ribbon-a:#63ebec;--ribbon-b:#c3adff;--ribbon-c:#ffcc83}
+.workspace>.panel{border-color:var(--glass-edge);border-radius:12px;box-shadow:0 6px 24px color-mix(in srgb,var(--ink) 8%,transparent)}
+.stage-head,.stage-caption{background:linear-gradient(155deg,var(--glass-face),var(--surface));backdrop-filter:blur(8px)}
+.network{isolation:isolate;background:radial-gradient(ellipse at 45% 28%,var(--optical-center),var(--optical-floor) 84%);--lens-blur:0px}
+.network::before,.network::after{content:"";position:absolute;pointer-events:none;z-index:-1}
+.network::before{inset:-10px;background:repeating-linear-gradient(31deg,transparent 0 24px,var(--optical-grid) 24px 25px),repeating-linear-gradient(149deg,transparent 0 24px,var(--optical-grid) 24px 25px);mask-image:radial-gradient(ellipse at 50% 53%,#000 13%,transparent 78%);filter:blur(var(--lens-blur))}
+.network::after{inset:30% -12% -23%;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--blue) 16%,transparent) 0,transparent 64%);filter:blur(18px)}
+.fiber-shell,.fiber-core{fill:none;stroke-linecap:round}
+.fiber-shell{stroke:color-mix(in srgb,var(--blue) 24%,transparent);stroke-width:5}
+.fiber-core{stroke:color-mix(in srgb,var(--teal) 63%,var(--optical-floor));stroke-width:1.3}
+.network-svg,.web-film{z-index:0}
+.focus-callout,.dns-result,.browser-preview{background:var(--glass-face);border:1px solid var(--glass-edge);backdrop-filter:blur(12px) saturate(125%);box-shadow:0 9px 26px color-mix(in srgb,var(--ink) 16%,transparent)}
+.focus-callout{z-index:1;border-radius:8px}
+.web-film{position:absolute;inset:0;pointer-events:none}
+.web-film ol{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin:10px auto 0;padding:0 8px;list-style:none}
+.web-film li{padding:3px 8px;border:1px solid var(--glass-edge);border-radius:999px;background:var(--glass-face);color:var(--muted);white-space:nowrap;font-size:11px;font-weight:675}
+.web-film li[aria-current=step]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:800}
+.dns-result{position:absolute;bottom:12px;left:50%;translate:-50% 0;border-radius:8px;padding:7px 12px;font:750 12px var(--mono);color:var(--accent);white-space:nowrap}
+.browser-preview{position:absolute;top:48px;left:50%;width:min(230px,82%);border-radius:10px;overflow:hidden;transform-origin:50% 0;opacity:clamp(0,var(--unfold,0) * 1.5,1);transform:translate(-50%,calc((1 - var(--unfold,0))*-9px)) scale(calc(.89 + var(--unfold,0)*.11));clip-path:inset(0 0 max(0%,calc((1 - var(--unfold,0))*64%)) round 10px)}
+.preview-chrome{display:flex;align-items:center;gap:4px;padding:6px 8px;background:var(--surface);border-bottom:1px solid var(--rule)}
+.preview-chrome i{width:4px;height:4px;border-radius:50%;background:var(--accent)}
+.preview-chrome code{font:10px var(--mono);margin-inline-start:4px;color:var(--muted)}
+.preview-body{padding:8px 10px;color:var(--ink);background:var(--glass-face)}
+.preview-body strong{font:700 18px/1.1 Georgia,serif}
+.preview-rule{height:1px;background:var(--rule);margin:5px 0}
+.preview-body small{display:block;margin-top:4px;color:var(--muted);font-size:10px}
+.preview-assets{display:flex;gap:5px;font:700 10px var(--mono)}
+.preview-assets span{padding:1px 5px;border:1px solid currentColor;border-radius:3px;color:var(--blue)}
+.preview-assets span:nth-child(2){color:var(--violet)}.preview-assets span:nth-child(3){color:var(--amber)}
+.hardware{transform-origin:center;transform-box:fill-box}
+.node-halo{fill:var(--teal);filter:blur(5px);opacity:.12;pointer-events:none}
+.device .led{opacity:calc(.72 + .28*var(--rack-activity,0));filter:drop-shadow(0 0 calc(4px*var(--rack-activity,0)) var(--device-led))}
+.packet-bloom,.resource-ribbon{fill:none;stroke-linecap:round;stroke-dasharray:0 2;opacity:0;pointer-events:none}
+.packet-bloom{stroke:var(--series);stroke-width:10;filter:blur(3px)}
+.resource-ribbon{stroke-width:3.1;filter:drop-shadow(0 0 2px currentColor)}
+.ribbon-html{stroke:var(--ribbon-a);color:var(--ribbon-a)}.ribbon-css{stroke:var(--ribbon-b);color:var(--ribbon-b)}.ribbon-js{stroke:var(--ribbon-c);color:var(--ribbon-c)}
+.packet-trail{stroke:color-mix(in srgb,var(--series) 82%,white)}
+.packet-core{transform:scale(var(--orb-scale,1));transform-origin:center;transform-box:fill-box;filter:drop-shadow(0 0 4px var(--series))}
+.orb-specular{fill:#fff;opacity:.8;pointer-events:none}
+.impact-echo,.hop-pulse{fill:none;stroke:var(--series);stroke-width:1.15;transform-box:fill-box;transform-origin:center;pointer-events:none}
+.impact-echo{opacity:calc(var(--impact,0)*.45);transform:scale(calc(2.12 - var(--impact,0)*.95))}
+.hop-pulse{opacity:calc(var(--pulse,0)*.86);transform:scale(calc(1.5 - var(--pulse,0)*.68))}
+#network[data-shot=resolve] .impact-ring{stroke-width:2.1;transform:scale(calc(2.04 - var(--impact,0)*.86))}
+.network-svg .topology-links>.link{stroke:color-mix(in srgb,var(--border) 59%,var(--blue));stroke-width:1.65}
+
+@keyframes equipment-in{from{transform:translateY(7px) scale(.93);opacity:.60}to{transform:translateY(0) scale(1);opacity:1}}
+@keyframes equipment-glow{from{opacity:.105}to{opacity:.215}}
+@media (prefers-reduced-motion:no-preference){
+ .hardware{animation:equipment-in .52s var(--settling) calc(var(--node-order,0)*42ms) both}
+ .node-halo{animation:equipment-glow 2.9s cubic-bezier(.42,0,.58,1) calc(var(--node-order,0)*-225ms) infinite alternate;animation-play-state:paused}
+ #network[data-onscreen=true] .node-halo{animation-play-state:running}
+ #stage[data-still=true] .node-halo,#stage[data-still=true] .hardware{animation-play-state:paused}
+}
+@media (max-width:480px){.web-film li{padding:3px 5px;font-size:10px}.web-film ol{gap:3px;margin-top:8px}.web-film .browser-preview{position:relative;inset:auto;width:min(146px,34%);margin:6px 7px;translate:50% 0}.preview-body{padding:5px}.preview-body strong{font-size:11px;white-space:nowrap}.preview-body small{font-size:9px;line-height:1.2}.preview-chrome{padding:4px 5px}.preview-chrome code{font-size:8px}.preview-assets{gap:3px;font-size:9px}.preview-assets span{padding-inline:3px}.dns-result{bottom:8px}.workspace>.panel{border-radius:8px}}
+@media (prefers-reduced-motion:reduce){.network::before{transition:none}.node-halo,.packet-bloom,.hop-pulse,.impact-echo,.resource-ribbon{display:none}.browser-preview{opacity:1;transform:translateX(-50%);clip-path:none}}
+@media print{.network::before,.network::after,.web-film,.node-halo{display:none}.workspace>.panel{box-shadow:none}}
 </style>
 </head>
 <body>
@@ -1475,6 +1534,31 @@ globalThis.ExplorerFlows = {
   function beatMotion(age,duration) {
     return {progress:duration?clamp(age/duration,0,1):0, settle:ease(age,0,250)};
   }
+  // Bounded damped step response for visual scale only, never for a packet's location.
+  function spring(age,duration) {
+    if(age<=0)return 0;
+    if(age>=duration)return 1;
+    const u=age/duration;
+    return 1-Math.exp(-7*u)*(Math.cos(10*u)+.7*Math.sin(10*u))*(1-ease(u,.75,1));
+  }
+  const webTour=id=>id==='http'||id==='https';
+  function shot(lesson,event,elapsed,{manual=false,complete=false}={}) {
+    if(!webTour(lesson.id))return null;
+    if(!event)return {id:'wide',lens:0,paint:0,rack:0,ribbons:false};
+    const p=lesson.packets[event.packet];
+    const id=event.step===0?'wide':event.step===1?'resolve':event.step===2?'track':lesson.id==='https'&&event.step===3?'secure':'render';
+    const intro=event.step===0;
+    const final=!p&&event.step===lesson.steps.length-1;
+    const rack=p?.to==='web'&&id==='render'||p?.from==='web'&&id==='render';
+    const max=manual?event.travel:event.duration;
+    const enter=spring(elapsed,p?680:950), exit=ease(elapsed,Math.max(320,max-780),max);
+    const lens=final||intro?0:enter*(1-exit);
+    return {id,lens,actor:p?null:id==='resolve'?'client':id==='render'?'web':null,
+      paint:final?(complete?1:spring(elapsed-310,1080)):0,
+      rack:rack?(.4+.6*Math.sin(elapsed/130)**2)*lens:0,
+      ribbons:lesson.id==='http'&&p?.tag==='200 OK',
+      dns:p?.from==='dns'&&id==='resolve'&&elapsed>=event.travel};
+  }
   const neutral={actor:null,close:0,branch:0,note:0,page:0};
   function cameraCue(lesson,event,elapsed) {
     if(!event||event.packet>=0)return neutral;
@@ -1484,18 +1568,18 @@ globalThis.ExplorerFlows = {
     if(i===0){
       const exit=branch?4500:event.duration-2250;
       const pull=ease(elapsed,exit,exit+1100);
-      return {actor:origin,close:ease(elapsed,180,1280)*(1-pull),branch:branch?pull:0,
+      return {actor:origin,close:spring(elapsed-180,1100)*(1-pull),branch:branch?pull:0,
         note:web?ease(elapsed,1540,2040)*(1-ease(elapsed,exit-450,exit+120)):0,page:0};
     }
     if(i===1&&branch)return {...neutral,actor:origin,branch:1-ease(elapsed,0,1120)};
     if(i===lesson.steps.length-1&&lesson.id!=='quic'&&!lesson.packets.some(p=>p.step===i)){
-      const close=ease(elapsed,0,1050);
+      const close=spring(elapsed,1050);
       return {actor:web?'client':lesson.packets.at(-1)?.to??origin,close,branch:0,
         note:web?ease(elapsed,640,1100):0,page:web?ease(elapsed,1230,2700):0};
     }
     return neutral;
   }
-  const api={buildTimeline,readClock,packetProgress,cameraCue,ease,flightMotion,beatMotion};
+  const api={buildTimeline,readClock,packetProgress,cameraCue,ease,flightMotion,beatMotion,spring,shot,webTour};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.ExplorerPlayback=api;
 })(globalThis);
@@ -1582,7 +1666,7 @@ globalThis.ExplorerFlows = {
       edge('client','switch'); edge('switch','lan'); edge('switch','router'); edge('router','analyzer');
     } else if(id==='http'||id==='https'||id==='doh'||id==='dns'||id==='dnssec') {
       add('client',.20,.69); add('router',.45,.59); add('internet',.72,.77);
-      add('dns',small?.55:.74,small?.35:.32); add('web',small?.83:.88,small?.36:.34);
+      add('dns',small?.52:.74,small?.35:.32); add('web',small?.83:.88,small?.36:.34);
       add('root',.23,.32); add('tld',small?.50:.52,.25); add('auth',.84,.50);
       if(id==='dns'||id==='dnssec'){map.dns=[.55,.49]; map.router=[.36,.70];}
       edge('client','router'); edge('router','internet'); edge('internet','dns'); edge('internet','web'); edge('dns','root'); edge('dns','tld'); edge('dns','auth');
@@ -1667,15 +1751,16 @@ globalThis.ExplorerFlows = {
   }
   function network(lesson,layout,txt,t) {
     const {w,h,small,scene,edges,names,size,coords,demo}=layout;
-    const erspan=lesson.id==='erspan';
+    const erspan=lesson.id==='erspan', tour=root.ExplorerPlayback.webTour(lesson.id);
     const subnetOffset=lesson.id==='l3-forwarding'&&small?Math.min(size*.5+39,h*.4):17;
     const links=demo?demo.links.map((link,i)=>demoLink(coords,link,i,t,demo.linkLabels?.[i],subnetOffset)).join(''):edges.map(([a,b])=>{
       const kind=erspan?(b==='router'||b==='analyzer'?' mirror-link c-violet':' original-link c-green'):'';
-      return `<path class="link${kind}" d="${roundPath(linkPoints(coords[a],coords[b]))}"/>`;
+      const d=roundPath(linkPoints(coords[a],coords[b]));
+      return tour?`<g class="fiber-link" aria-hidden="true"><path class="fiber-shell" d="${d}"/><path class="fiber-core" d="${d}"/></g>`:`<path class="link${kind}" d="${d}"/>`;
     }).join('');
-    const nodes=names.map(n=>{
+    const nodes=names.map((n,i)=>{
       const a=scene[n],[x,y]=coords[n];
-      const label=txt(a.title), lines=splitLabel(label,small?15:22);
+      const label=tour&&n==='client'?t('shotBrowser'):tour&&n==='web'?t('shotServer'):txt(a.title), lines=splitLabel(label,small?15:22);
       const lineHeight=small?14:16;
       let titleAt=y+size*.50+6;
       // Endpoints close to the bottom have room for two labels at their feet.
@@ -1685,13 +1770,15 @@ globalThis.ExplorerFlows = {
       const inset=4+Math.max(estimatedWidth(address,small?11:12,.67),...lines.map(line=>estimatedWidth(line,small?12:14,.72)))/2;
       const textX=Math.max(inset,Math.min(w-inset,x));
       const ellipse=`<ellipse class="node-endpoint" cx="${x}" cy="${y+size*.33}" rx="${size*.48}" ry="${size*.19}"/>`;
-      return `<g data-node="${esc(n)}"><title>${esc(label+' '+address)}</title>${ellipse}${device(a.icon,x,y,size)}<text class="node-label" text-anchor="middle" x="${textX}" y="${titleAt}">${lines.map((v,i)=>`<tspan x="${textX}" dy="${i?lineHeight:0}">${esc(v)}</tspan>`).join('')}</text>${address?`<text class="node-address" text-anchor="middle" x="${textX}" y="${titleAt+lineHeight*lines.length}">${esc(address)}</text>`:''}</g>`;
+      const light=`<ellipse class="node-halo" cx="${x}" cy="${y+size*.27}" rx="${size*.46}" ry="${size*.24}"/>`;
+      return `<g data-node="${esc(n)}" style="--node-order:${i}"><title>${esc(label+' '+address)}</title>${ellipse}${light}<g class="hardware">${device(a.icon,x,y,size)}</g><text class="node-label" text-anchor="middle" x="${textX}" y="${titleAt}">${lines.map((v,i)=>`<tspan x="${textX}" dy="${i?lineHeight:0}">${esc(v)}</tspan>`).join('')}</text>${address?`<text class="node-address" text-anchor="middle" x="${textX}" y="${titleAt+lineHeight*lines.length}">${esc(address)}</text>`:''}</g>`;
     }).join('');
     const title=n=>txt(scene[n].title);
     const desc=erspan?`${t('erspanOriginal')}: ${['client','switch','lan'].map(title).join(' → ')}. ${t('erspanMirror')}: ${['switch','router','analyzer'].map(title).join(' → ')}.`:names.map(title).join(' · ');
     const labels=erspan?['erspanOriginal','erspanMirror']:demo?.forwarding?['demoData',null]:demo?.control?['demoProtected','demoHandshake']:lesson.id==='omp'?['demoIpsec','demoOmpControl']:demo?['demoData','demoControl']:null;
     const key=labels?`<g class="${erspan?'erspan-key':'demo-key'}" aria-hidden="true"><path class="link original-link c-green" d="M12 17h20"/><text x="39" y="21">${esc(t(labels[0]))}</text><path class="link mirror-link c-violet" d="M145 17h20"/><text x="172" y="21">${labels[1]?esc(t(labels[1])):'ARP'}</text></g>`:'';
-    return `<svg class="network-svg${small?' is-compact':''}" viewBox="0 0 ${w} ${h}" role="img" aria-labelledby="network-title network-description" focusable="false"><title id="network-title">${esc(lesson.name+' · '+t('network'))}</title><desc id="network-description">${esc(desc)}</desc><g class="network-world"><g class="topology-links">${links}</g><g class="network-tracks" aria-hidden="true"></g>${nodes}<g class="network-tokens" aria-hidden="true"></g></g>${key}</svg>`;
+    const board=tour?`<div class="web-film"><ol aria-label="${esc(t('shotLabel'))}">${['wide','resolve','track','secure','render'].filter(s=>s!=='secure'||lesson.id==='https').map(s=>`<li data-shot-label="${s}">${esc(t('shot-'+s))}</li>`).join('')}</ol><output class="dns-result" dir="ltr" hidden></output><div class="browser-preview" hidden><div class="preview-chrome" dir="ltr"><i></i><i></i><i></i><code>www.example.com</code></div><div class="preview-body"><strong>Example Domain</strong><div class="preview-rule"></div><div class="preview-assets" aria-label="${esc(t('renderAssets'))}"><span>HTML</span><span>CSS</span><span>JS</span></div><small>${esc(t('renderIllustration'))}</small></div></div></div>`:'';
+    return `<svg class="network-svg${small?' is-compact':''}" viewBox="0 0 ${w} ${h}" role="img" aria-labelledby="network-title network-description" focusable="false"><title id="network-title">${esc(lesson.name+' · '+t('network'))}</title><desc id="network-description">${esc(desc)}</desc><g class="network-world"><g class="topology-links">${links}</g><g class="network-tracks" aria-hidden="true"></g>${nodes}<g class="network-pulses" aria-hidden="true"></g><g class="network-tokens" aria-hidden="true"></g></g>${key}</svg>${board}`;
   }
   function networkFlight(layout,packet) {
     const {coords,edges,size,demo}=layout;
@@ -1702,9 +1789,12 @@ globalThis.ExplorerFlows = {
     const text=`#${packet.index+1} ${packet.tag}`;
     const label=text.length>24?text.slice(0,23)+'…':text;
     const width=Math.max(68,label.length*7.9+18);
+    const sparks='<circle r="9"/><path d="M0-19v-4m15 12 4-3m-4 25 4 3M0 19v4m-15-12-4 3m4-25-4-3"/>';
+    const marks=way.slice(1,-1).map(n=>`<g transform="translate(${coords[n].join(' ')})"><g class="hop-pulse" data-hop="${esc(n)}">${sparks}</g></g>`).join('');
     return {
-      path:`<g class="network-flight ${color}${lost}" data-flight="${packet.index}"${demo?` data-route="${esc(way.join(' '))}"`:''}><path class="packet-route" d="${d}"/><path class="packet-trace active-link" pathLength="1" d="${d}"/><path class="packet-trail" pathLength="1" d="${d}"/><g transform="translate(${points[0].join(' ')})"><circle class="launch-ring" r="9"/></g>${packet.lost?'<g class="static-drop"><circle r="7"/><path d="M-3-3 3 3m-6 0 6-6"/></g>':''}</g>`,
-      token:`<g class="packet-token ${color}${lost}" data-margin="${width/2+8}"><circle class="impact-ring" r="11"/><circle class="packet-point" r="7"/><path class="packet-heading" d="M-2-3 1.5 0-2 3"/><path class="packet-check" d="M-3 0-1 2l4-4"/><path class="packet-drop" d="M-3-3 3 3m-6 0 6-6"/><g class="token-label"><rect x="${-width/2}" y="-25" width="${width}" height="25" rx="4"/><text x="0" y="-8" text-anchor="middle">${esc(label)}</text></g></g>`
+      path:`<g class="network-flight ${color}${lost}" data-flight="${packet.index}" data-route="${esc(way.join(' '))}"><path class="packet-route" d="${d}"/><path class="packet-trace active-link" pathLength="1" d="${d}"/><path class="packet-bloom" pathLength="1" d="${d}"/><path class="packet-trail" pathLength="1" d="${d}"/>${packet.lesson==='http'&&packet.tag==='200 OK'?['html','css','js'].map(k=>`<path class="resource-ribbon ribbon-${k}" pathLength="1" d="${d}"/>`).join(''):''}<g transform="translate(${points[0].join(' ')})"><circle class="launch-ring" r="9"/></g>${packet.lost?'<g class="static-drop"><circle r="7"/><path d="M-3-3 3 3m-6 0 6-6"/></g>':''}</g>`,
+      marks:`<g class="${color}">${marks}</g>`,
+      token:`<g class="packet-token ${color}${lost}" data-margin="${width/2+8}"><circle class="impact-ring" r="11"/><circle class="impact-echo" r="14"/><g class="packet-core"><circle class="packet-point" r="7"/><circle class="orb-specular" cx="-2.7" cy="-2.9" r="1.15"/><path class="packet-heading" d="M-2-3 1.5 0-2 3"/><path class="packet-check" d="M-3 0-1 2l4-4"/><path class="packet-drop" d="M-3-3 3 3m-6 0 6-6"/></g><g class="token-label"><rect x="${-width/2}" y="-25" width="${width}" height="25" rx="8"/><text x="0" y="-8" text-anchor="middle">${esc(label)}</text></g></g>`
     };
   }
   function sequence(lesson,width,txt,t) {
@@ -1750,6 +1840,7 @@ globalThis.ExplorerFlows = {
     play:'播放', pause:'暫停', resume:'續播', replay:'重播', single:'單步', next:'下一步', previous:'上一步', reset:'傳回總覽', speed:'播放速度', close:'關閉',
     osiPrimary:'主要 OSI 層級', osiLevel:'OSI 第 {n} 層', osiTeaching:'這是目前課程的主要 OSI 層級，封包可包含多層標頭。',
     focusView:'聚焦：播放時局部放大', focusShort:'聚焦',
+    shotLabel:'網頁載入分鏡', 'shot-wide':'全景', 'shot-resolve':'DNS 查詢', 'shot-track':'TCP 握手', 'shot-secure':'TLS 交握', 'shot-render':'回應與渲染', shotBrowser:'使用者瀏覽器', shotServer:'雲端 Web 伺服器', renderAssets:'網頁資源示意', renderIllustration:'資源與渲染示意，不代表新增封包',
     erspanOriginal:'原始訊框', erspanMirror:'GRE 鏡像副本', erspanScope:'鏡像範圍', erspanTypes:'ERSPAN 類型',
     erspanScopeNote:'SPAN：同機鏡像埠。RSPAN：專用二層 VLAN。ERSPAN：跨三層 IP 網路。',
     erspanTypesNote:'Type I／II：0x88BE。I 無 ERSPAN 標頭；II 含 Session ID。Type III：0x22EB，含時間戳。',
@@ -1778,6 +1869,7 @@ globalThis.ExplorerFlows = {
     play:'Play', pause:'Pause', resume:'Resume', replay:'Replay', single:'Step', next:'Next step', previous:'Previous step', reset:'Back to overview', speed:'Playback speed', close:'Close',
     osiPrimary:'Primary OSI layer', osiLevel:'OSI layer {n}', osiTeaching:'This is the primary OSI layer for the lesson. Packets can contain headers from multiple layers.',
     focusView:'Focus: Zoom in during playback', focusShort:'Focus',
+    shotLabel:'Web loading storyboard', 'shot-wide':'Overview', 'shot-resolve':'DNS lookup', 'shot-track':'TCP handshake', 'shot-secure':'TLS handshake', 'shot-render':'Response & render', shotBrowser:'User browser', shotServer:'Cloud Web server', renderAssets:'Illustrated page resources', renderIllustration:'Resource and render illustration · no added packets',
     erspanOriginal:'Original frame', erspanMirror:'GRE mirror copy', erspanScope:'Mirroring scope', erspanTypes:'ERSPAN types',
     erspanScopeNote:'SPAN: a local monitor port. RSPAN: a dedicated Layer 2 VLAN across switches. ERSPAN: a routed IP network.',
     erspanTypesNote:'Types I and II both use GRE type 0x88BE. I has no ERSPAN header; II has a Session ID. III uses 0x22EB and adds a timestamp.',
@@ -1888,6 +1980,13 @@ globalThis.ExplorerSimplified = {
   "OSI 第 {n} 層": "OSI 第 {n} 层",
   "這是目前課程的主要 OSI 層級，封包可包含多層標頭。": "这是目前课程的主要 OSI 层级，数据包可包含多层标头。",
   "聚焦：播放時局部放大": "聚焦：播放时局部放大",
+  "網頁載入分鏡": "网页加载分镜",
+  "DNS 查詢": "DNS 查找",
+  "回應與渲染": "回应与渲染",
+  "使用者瀏覽器": "用户浏览器",
+  "雲端 Web 伺服器": "云端 Web 服务器",
+  "網頁資源示意": "网页资源示意",
+  "資源與渲染示意，不代表新增封包": "资源与渲染示意，不代表添加数据包",
   "原始訊框": "原始帧",
   "GRE 鏡像副本": "GRE 镜像副本",
   "鏡像範圍": "镜像范围",
@@ -2072,7 +2171,6 @@ globalThis.ExplorerSimplified = {
   "HTTPS 保留 HTTP 的請求與回應模型，以 TLS 驗證伺服器身分、保護資料內容並檢查完整性；這一課示範走 TCP 的 HTTPS。": "HTTPS 保留 HTTP 的请求与回应模型，以 TLS 验证服务器身分、保护数据内容并检查完整性；这一课示范走 TCP 的 HTTPS。",
   "指定安全網址": "指定安全网址",
   "網址的 https:// 讓瀏覽器在交換 HTTP 資料前建立安全通道。": "网址的 https:// 让浏览器在交换 HTTP 数据前创建安全信道。",
-  "DNS 查詢": "DNS 查找",
   "這個案例先透過一般 DNS 取得目的位址；HTTPS 不會自動加密 DNS。": "这个案例先通过一般 DNS 取得目的地址；HTTPS 不会自动加密 DNS。",
   "瀏覽器與伺服器的 443 埠建立 TCP 串流。": "浏览器与服务器的 443 端口创建 TCP 串流。",
   "雙方協商 TLS，瀏覽器檢查憑證和主機名稱，再衍生通訊金鑰。": "双方协商 TLS，浏览器检查凭证和主机名称，再衍生通信密钥。",
@@ -2723,7 +2821,7 @@ globalThis.ExplorerSimplified = {
   const $=id=>document.getElementById(id);
   const q=(s,el=document)=>[...el.querySelectorAll(s)];
   const {lessons,byId,speeds,search,stepFrame,decode,demoLinkState}=globalThis.ExplorerCore;
-  const {buildTimeline,readClock,flightMotion,beatMotion,cameraCue,ease}=globalThis.ExplorerPlayback;
+  const {buildTimeline,readClock,flightMotion,beatMotion,cameraCue,ease,spring,shot}=globalThis.ExplorerPlayback;
   const {network,networkLayout,networkFlight,sequence,esc,clock,icon}=globalThis.ExplorerViews;
   const lang=globalThis.ExplorerLanguage;
   const store={get(key,fallback){try{return JSON.parse(localStorage.getItem(`ntt-explorer.${key}`))??fallback;}catch{return fallback;}},set(key,val){try{localStorage.setItem(`ntt-explorer.${key}`,JSON.stringify(val));}catch{ /* Portable file mode remains usable without persistence. */ }}};
@@ -2950,7 +3048,10 @@ globalThis.ExplorerSimplified = {
       const canvas=$('network-plot');canvas.innerHTML=network(st.lesson,layout,txt,t);
       const world=canvas.querySelector('.network-world');
       net={key,layout,world,links:world.querySelector('.topology-links'),tracks:world.querySelector('.network-tracks'),
-        tokens:world.querySelector('.network-tokens'),nodes:q('[data-node]',world),demoLinks:q('[data-demo-link]',world),demoStep:-2,flights:new Map(),cueKey:'',active:-2};
+        tokens:world.querySelector('.network-tokens'),nodes:q('[data-node]',world),demoLinks:q('[data-demo-link]',world),demoStep:-2,flights:new Map(),cueKey:'',active:-2,
+        pulses:world.querySelector('.network-pulses'),film:canvas.querySelector('.web-film'),dns:canvas.querySelector('.dns-result'),preview:canvas.querySelector('.browser-preview')};
+      el.dataset.shot='';el.dataset.lens='false';
+      el.style.removeProperty('--lens-blur');
     }
     if(net.demoLinks.length&&net.demoStep!==st.stage){
       for(const el of net.demoLinks)el.dataset.state=demoLinkState(net.layout.demo.links[el.dataset.demoLink],st.stage);
@@ -2959,17 +3060,29 @@ globalThis.ExplorerSimplified = {
     const frames=flightFrames();
     for(const [i,binding] of net.flights){
       if(frames.some(f=>f.packet===i))continue;
-      binding.group.remove();binding.token.remove();net.flights.delete(i);
+      binding.group.remove();binding.token.remove();binding.pulses.remove();net.flights.delete(i);
     }
     for(const f of frames){
       if(!net.flights.has(f.packet)){
         const p=st.lesson.packets[f.packet], parts=networkFlight(net.layout,p);
-        net.tracks.insertAdjacentHTML('beforeend',parts.path);net.tokens.insertAdjacentHTML('beforeend',parts.token);
+        net.tracks.insertAdjacentHTML('beforeend',parts.path);net.tokens.insertAdjacentHTML('beforeend',parts.token);net.pulses.insertAdjacentHTML('beforeend',parts.marks);
         const group=net.tracks.lastElementChild,token=net.tokens.lastElementChild,path=group.querySelector('.packet-trace');
         const length=path.getTotalLength(), drop=group.querySelector('.static-drop');
         if(drop){const pt=path.getPointAtLength(length*flightMotion(f.travel,f.travel,true).progress);drop.setAttribute('transform',`translate(${pt.x} ${pt.y})`);}
-        net.flights.set(f.packet,{f,p,group,path,token,length,label:token.querySelector('.token-label'),
-          heading:token.querySelector('.packet-heading'),trail:group.querySelector('.packet-trail'),margin:Number(token.dataset.margin)});
+        const pulses=net.pulses.lastElementChild, marks=q('[data-hop]',pulses), hops=[];
+        if(marks.length&&length){
+          // Cache projected hop positions once, along the same SVG path used by the orb.
+          const samples=Array.from({length:101},(_,i)=>path.getPointAtLength(length*i/100));
+          let first=0;
+          for(const node of marks){
+            const [x,y]=net.layout.coords[node.dataset.hop];let best=first,dist=Infinity;
+            for(let i=first;i<samples.length;i++){const pt=samples[i],d=(pt.x-x)**2+(pt.y-y)**2;if(d<dist){dist=d;best=i;}if(d<9)break;}
+            first=best;hops.push({node,at:best/100});
+          }
+        }
+        net.flights.set(f.packet,{f,p,group,path,token,pulses,length,label:token.querySelector('.token-label'),
+          heading:token.querySelector('.packet-heading'),trail:group.querySelector('.packet-trail'),margin:Number(token.dataset.margin),
+          core:token.querySelector('.packet-core'),bloom:group.querySelector('.packet-bloom'),ribbons:q('.resource-ribbon',group),hops});
       }
       const binding=net.flights.get(f.packet), primary=f.packet===st.active;
       binding.path.id=primary?'packet-track':'';
@@ -2980,7 +3093,7 @@ globalThis.ExplorerSimplified = {
       const p=st.lesson.packets[st.active];
       for(const node of net.nodes){
         const role=p?.from===node.dataset.node?' sender':p?.to===node.dataset.node&&!p.lost?' receiver':'';
-        node.firstElementChild.nextElementSibling.setAttribute('class',`node-endpoint${role}${role?' c-'+p.color:''}`);
+        node.querySelector('.node-endpoint').setAttribute('class',`node-endpoint${role}${role?' c-'+p.color:''}`);
       }
     }
     queuePaint();
@@ -3103,7 +3216,45 @@ globalThis.ExplorerSimplified = {
       callout.style.opacity=String(note);$('focus-done').hidden=page<.9;
     }
   }
-  function paintFlight(binding,elapsed,frame,layout){
+  function paintFilm(frame,elapsed,cue){
+    const el=$('network'), {world,layout,film,dns,preview}=net,{coords,w,h,small}=layout;
+    if(el.dataset.shot!==cue.id){
+      el.dataset.shot=cue.id;
+      for(const chip of film.querySelectorAll('[data-shot-label]')){
+        if(chip.dataset.shotLabel===cue.id)chip.setAttribute('aria-current','step');else chip.removeAttribute('aria-current');
+      }
+    }
+    const b=net.flights.get(frame?.packet), follow=st.followFocus&&!reduced.matches;
+    const z=follow?1+cue.lens*(small?.20:cue.id==='track'?.29:.53):1;
+    const pt=b?b.path.getPointAtLength(b.length*flightMotion(elapsed,b.f.travel,b.p.lost).progress):null;
+    const rack=cue.id==='render'&&b?.p.from==='web'&&b.p.to==='client';
+    const drift=ease(elapsed,240,1230);
+    const [ax,ay]=pt?(rack?coords.web.map((a,i)=>a*(1-drift)+[pt.x,pt.y][i]*drift):[pt.x,pt.y]):coords[cue.actor]??[w/2,h/2];
+    const within=(v,max)=>Math.min(0,Math.max(max*(1-z),v));
+    const x=within(w/2-ax*z,w);
+    const rackGuard=rack?(48-(coords.web[1]-layout.size*.45)*z): -Infinity;
+    const y=within(Math.max(h/2-ay*z,rackGuard),h);
+    net.lens={z,x,y};
+    world.style.transform=z>1.001?`translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${z.toFixed(4)})`:'';
+    el.dataset.lens=String(z>1.045);
+    el.style.setProperty('--lens-blur',`${Math.max(0,Math.min(3,6*(z-1))).toFixed(2)}px`);
+    net.links.style.opacity=z>1.045?'.75':'';
+    // Rack activity is a slow light modulation; never an independent timer or packet.
+    for(const node of net.nodes){
+      const [nx,ny]=coords[node.dataset.node], reach=Math.min(nx*z+x,w-nx*z-x,ny*z+y,h-ny*z-y);
+      node.style.opacity=z>1.045?String(.12+.88*ease(reach,8,layout.size*.51)) : '';
+      if(node.dataset.node==='web')node.style.setProperty('--rack-activity',String(reduced.matches?0:cue.rack));
+      if(node.dataset.node==='client')node.style.setProperty('--page-ink',String(Math.min(1,cue.paint)));
+    }
+    const address=cue.dns?b?.p.info.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/)?.[0]:null;
+    if(address&&dns.textContent!==`A · ${address}`)dns.textContent=`A · ${address}`;
+    dns.hidden=!address;
+    const reducedPreview=reduced.matches&&cue.id==='render'&&frame?.packet<0&&frame?.step===st.lesson.steps.length-1;
+    preview.hidden=!(cue.paint>0||reducedPreview);
+    if(!preview.hidden)preview.style.setProperty('--unfold',String(reducedPreview?1:cue.paint));
+    $('focus-callout').hidden=true;
+  }
+  function paintFlight(binding,elapsed,frame,layout,cue){
     const {f,p,group,path,token,length,label,heading,trail,margin}=binding;
     const age=elapsed+frame.start-f.start, motion=flightMotion(age,f.travel,p.lost), u=motion.progress;
     const state=motion.landed?(p.lost?'dropped':'arrived'):'transit';
@@ -3118,12 +3269,28 @@ globalThis.ExplorerSimplified = {
     if(layout){
       group.style.setProperty('--launch',motion.release.toFixed(3));
       token.style.setProperty('--impact',motion.landed?motion.impact.toFixed(3):'0');
+      binding.core.style.setProperty('--orb-scale',String(.77+.23*spring(age,470)+.2*(motion.landed?motion.impact:0)));
+      binding.bloom.style.strokeDasharray=trail.style.strokeDasharray;
+      binding.bloom.style.strokeDashoffset=trail.style.strokeDashoffset;
+      binding.bloom.style.opacity=motion.tail>.008?'.34':'0';
+      for(const {node,at} of binding.hops){
+        const delta=u-at;
+        const intensity=delta>=0&&!motion.landed?1-ease(delta,0,.093):0;
+        node.style.setProperty('--pulse',intensity.toFixed(3));
+      }
+      binding.ribbons.forEach((r,i)=>{
+        const head=Math.max(0,u-(i+1)*.042), tail=Math.min(head,.035);
+        r.style.opacity=cue?.ribbons&&!motion.landed&&head>.009?'.94':'0';
+        r.style.strokeDasharray=`${tail.toFixed(4)} 2`;
+        r.style.strokeDashoffset=(tail-head).toFixed(4);
+      });
       if(!motion.landed){
         const next=path.getPointAtLength(Math.min(length,length*u+2));
         heading.setAttribute('transform',`rotate(${Math.atan2(next.y-point.y,next.x-point.x)*180/Math.PI})`);
       }
-      const x=Math.max(margin,Math.min(layout.w-margin,point.x));
-      const y=Math.max(-24,29-point.y)+(1-beatMotion(age,250).settle)*4;
+      const lens=net.lens??{z:1,x:0,y:0};
+      const x=Math.max(margin-lens.x/lens.z,Math.min((layout.w-lens.x)/lens.z-margin,point.x));
+      const y=Math.max(-24,29-point.y-lens.y/lens.z)+(1-spring(age,370))*4;
       label.style.transform=`translate(${(x-point.x).toFixed(2)}px,${y}px)`;
       if(token.dataset.flightState!==state)token.dataset.flightState=state;
       token.dataset.primary=String(p.index===st.active);
@@ -3137,8 +3304,11 @@ globalThis.ExplorerSimplified = {
     caption.style.setProperty('--beat-progress',reduced.matches?(st.end?'1':'0'):motion.progress.toFixed(4));
     caption.style.setProperty('--beat-settle',!frame||reduced.matches||(!st.paused&&st.startedAt===null)?'1':motion.settle.toFixed(3));
     if(st.mode==='network'&&net){
-      paintFocus(frame,elapsed);
-      for(const b of net.flights.values())paintFlight(b,elapsed,frame,net.layout);
+      const cue=shot(st.lesson,frame,elapsed,{manual:st.manual,complete:st.end==='complete'});
+      if(cue)paintFilm(frame,elapsed,cue);else paintFocus(frame,elapsed);
+      const stage=$('stage');
+      stage.dataset.still=String(st.paused||st.inspect>=0||!!st.end);
+      for(const b of net.flights.values())paintFlight(b,elapsed,frame,net.layout,cue);
     }else if(st.mode==='sequence'&&seq){
       if(seq.scroll){
         const {from,to,ms}=seq.scroll;
@@ -3329,7 +3499,7 @@ globalThis.ExplorerSimplified = {
     st.mode=value;applyMode();renderNetwork();renderSequence();
     if(changed&&!reduced.matches){
       const view=$(value);viewFade?.cancel();
-      viewFade=view.animate?.([{opacity:.38},{opacity:1}],{duration:280,easing:'ease-out'});
+      viewFade=view.animate?.([{opacity:.55,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:310,easing:'cubic-bezier(.20,.82,.27,1.12)'});
     }
   }
   function toggleFocus(){
@@ -3484,6 +3654,7 @@ globalThis.ExplorerSimplified = {
   narrow.addEventListener('change',()=>{st.catalog=!narrow.matches;applyMode();renderNetwork();renderSequence();});
   compact.addEventListener('change',()=>{applyMode();renderNetwork();renderSequence();});
   reduced.addEventListener('change',()=>{viewFade?.cancel();applyMode();queuePaint();});
+  if('IntersectionObserver' in window)new IntersectionObserver(([entry])=>{$('network').dataset.onscreen=String(entry.isIntersecting);}).observe($('network'));
   if('ResizeObserver' in window){
     let resizeFrame=0;new ResizeObserver(()=>{cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{renderNetwork();renderSequence();if(st.inspect>=0)renderInspector();});}).observe($('stage'));
   }else window.addEventListener('resize',()=>{renderNetwork();renderSequence();});
