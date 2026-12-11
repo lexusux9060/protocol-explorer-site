@@ -110,8 +110,13 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 .focus-toggle{flex:none;display:inline-flex;align-items:center;gap:5px;padding:4px 7px;min-height:31px;border:1px solid var(--border);border-radius:3px;background:var(--paper);color:var(--muted);font-size:12px;font-weight:720;white-space:nowrap}
 .focus-toggle:hover:not(:disabled),.focus-toggle[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--focus)}
 .focus-toggle .symbol{width:15px;height:15px}
-.stage-caption{flex:none;padding:7px 12px 6px;border-top:1px solid var(--rule);background:var(--surface);--phase-ink:var(--accent)}
+.stage-caption{position:relative;flex:none;padding:7px 12px 6px;border-top:1px solid var(--rule);background:var(--surface);--phase-ink:var(--accent);--beat-settle:1}
+.stage-caption::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:var(--phase-ink);transform:scaleX(var(--beat-progress,0));transform-origin:0 50%;pointer-events:none}
+[dir=rtl] .stage-caption::before{transform-origin:100% 50%}
+#stage[data-beat=idle] .stage-caption::before{display:none}
+.caption-detail{opacity:calc(.78 + var(--beat-settle)*.22);transform:translateY(calc((1 - var(--beat-settle))*3px))}
 #stage[data-phase=dropped] .stage-caption{--phase-ink:var(--amber)}
+#stage[data-phase=arrived] .stage-caption{--phase-ink:var(--green)}
 #stage[data-phase=complete] .stage-caption{--phase-ink:var(--green)}
 .caption-heading{display:flex;align-items:center;gap:8px;block-size:30px;min-width:0}
 .caption-state{flex:none;color:var(--phase-ink);background:var(--paper);border:1px solid var(--rule);border-radius:3px;padding:3px 6px;font-size:12px;font-weight:760;white-space:nowrap}
@@ -137,9 +142,16 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 .network-svg [data-state=down] .link{opacity:.45;stroke-dasharray:2 5}
 .demo-marker{color:var(--ink)}.demo-marker path{display:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;fill:none}
 [data-state=down] .demo-down,[data-state=blocked] .demo-blocked{display:block}
-.packet-route,.packet-trace{fill:none;stroke:var(--series);stroke-linecap:round;pointer-events:none}
+.packet-route,.packet-trace,.packet-trail{fill:none;stroke:var(--series);stroke-linecap:round;pointer-events:none}
 .packet-route{stroke-width:1.7;stroke-dasharray:4 5;opacity:.42}
 .packet-trace{stroke-width:2.6;stroke-dasharray:1 1;stroke-dashoffset:1}
+.packet-trail{display:none;opacity:0;stroke-width:4.1;stroke-dasharray:0 2}
+.network-flight .packet-trace{opacity:.72}
+.network-flight[data-flight-state=arrived] .packet-trace{opacity:1}
+.launch-ring,.impact-ring{fill:none;stroke:var(--series);stroke-width:1.6;transform-box:fill-box;transform-origin:center;pointer-events:none}
+.launch-ring{opacity:calc(var(--launch,0)*.7);transform:scale(calc(1.75 - var(--launch,0)*.75))}
+.impact-ring{opacity:calc(var(--impact,0)*.8);transform:scale(calc(1.65 - var(--impact,0)*.65))}
+.static-drop{display:none;pointer-events:none}.static-drop circle{fill:var(--amber);stroke:var(--paper);stroke-width:2}.static-drop path{fill:none;stroke:var(--paper);stroke-width:1.6;stroke-linecap:round}
 .network-flight.lost .packet-route{opacity:.26}
 .device{overflow:visible;--device-ink:#185084;--device-front:#e7f4ff;--device-side:#b7d7ec;--device-top:#f7fcff;--device-screen:#9bc9e4;--device-fine:#326a93;--device-shadow:#1c599423;--device-led:#00768c}
 [data-theme=dark] .device{--device-ink:#9cddff;--device-front:#1d4566;--device-side:#1c3857;--device-top:#2b5275;--device-screen:#306383;--device-fine:#a3dcf9;--device-shadow:#020912aa;--device-led:#66efee}
@@ -155,9 +167,11 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 .packet-token,.seq-token{display:none;pointer-events:none}
 .packet-token rect{fill:var(--series)}.packet-token text{fill:var(--paper);font:700 13px var(--mono)}
 .packet-point,.seq-token{fill:var(--series);stroke:var(--paper);stroke-width:2}
-.packet-token .packet-drop{display:none;fill:none;stroke:var(--paper);stroke-width:1.6;stroke-linecap:round}
+.packet-token :is(.packet-heading,.packet-check,.packet-drop){display:none;fill:none;stroke:var(--paper);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.packet-token[data-flight-state=transit] .packet-heading,.packet-token[data-flight-state=arrived] .packet-check{display:block}
+.packet-token[data-flight-state=dropped]{--series:var(--amber)}
 .packet-token[data-flight-state=dropped] .packet-drop{display:block}
-.packet-token[data-primary=false] .token-label{display:none}
+.packet-token[data-primary=false] :is(.token-label,.packet-heading,.packet-check,.packet-drop,.impact-ring){display:none}
 .packet-token[data-primary=false] .packet-point{r:4.5px}
 .sequence{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
 .sequence-inner{position:relative;width:100%;min-width:var(--sequence-width,415px);direction:ltr}
@@ -253,8 +267,8 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 }
 @media (max-width:680px){.caption-heading{block-size:36px}.focus-toggle{min-height:34px}.stage-tag{display:block}.focus-callout{top:9%}}
 @media (max-width:410px){.focus-label{display:none}.focus-toggle{min-width:34px;justify-content:center}.stage-tools{gap:5px}}
-@media (prefers-reduced-motion:no-preference){.packet-token,.seq-event.in-flight .seq-token{display:block}}
-@media (prefers-reduced-motion:reduce){.network-world{transform:none!important}.focus-callout{display:none!important}.packet-trace{display:none}.network-flight:is([data-flight-state=arrived],[data-flight-state=dropped]) .packet-trace{display:block}.seq-event.in-flight[data-flight-state=transit] .message{opacity:1}}
+@media (prefers-reduced-motion:no-preference){.packet-token,.seq-event.in-flight .seq-token,.network-flight .packet-trail,.seq-event.in-flight .packet-trail{display:block}}
+@media (prefers-reduced-motion:reduce){.network-world{transform:none!important}.focus-callout,.launch-ring,.stage-caption::before{display:none!important}.caption-detail{opacity:1;transform:none}.packet-trace{display:none}.network-flight:is([data-flight-state=arrived],[data-flight-state=dropped]) .packet-trace,.network-flight[data-flight-state=dropped] .static-drop{display:block}.seq-event.in-flight[data-flight-state=transit] .message{opacity:1}}
 @media print{.toolbar,.stage-head,.controls,.footer,.inspector-note,.catalog-scrim{display:none!important}.workspace{height:auto;min-height:420px;grid-template-rows:390px auto}.stage{height:385px}.packet-scroll,.overview-content{overflow:visible!important;max-height:none}.topbar{print-color-adjust:exact}.packet-table{min-width:0;font-size:9px}}
 </style>
 </head>
@@ -1344,7 +1358,7 @@ globalThis.ExplorerFlows = {
 'use strict';
 (function (root) {
   const clamp=(value,low,high)=>Math.max(low,Math.min(high,value));
-  const mix=(a,b,u)=>a+(b-a)*u;
+
   function ease(elapsed,from,to) {
     const u=clamp((elapsed-from)/(to-from),0,1);
     return u*u*(3-2*u);
@@ -1389,8 +1403,17 @@ globalThis.ExplorerFlows = {
   }
   function packetProgress(elapsed,travel,lost) {
     const u=travel?clamp(elapsed/travel,0,1):1;
-    // Mostly linear for traceability, with eased departure and arrival.
-    return mix(u,u*u*(3-2*u),.28)*(lost?.58:1);
+    // Accelerate off the sender, cruise, then settle without overshooting the endpoint.
+    return (u+u*(1-u)*(1.45*u-.58))*(lost?.58:1);
+  }
+  function flightMotion(age,travel,lost) {
+    const progress=packetProgress(age,travel,lost), endAge=age-travel;
+    const release=1-ease(age,0,380);
+    const impact=endAge<0?1:1-ease(endAge,0,420);
+    return {progress,release,impact,landed:endAge>=0,tail:Math.min(progress,.15)*ease(age,40,310)*impact};
+  }
+  function beatMotion(age,duration) {
+    return {progress:duration?clamp(age/duration,0,1):0, settle:ease(age,0,250)};
   }
   const neutral={actor:null,close:0,branch:0,note:0,page:0};
   function cameraCue(lesson,event,elapsed) {
@@ -1412,7 +1435,7 @@ globalThis.ExplorerFlows = {
     }
     return neutral;
   }
-  const api={buildTimeline,readClock,packetProgress,cameraCue,ease};
+  const api={buildTimeline,readClock,packetProgress,cameraCue,ease,flightMotion,beatMotion};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.ExplorerPlayback=api;
 })(globalThis);
@@ -1619,8 +1642,8 @@ globalThis.ExplorerFlows = {
     const label=text.length>24?text.slice(0,23)+'…':text;
     const width=Math.max(68,label.length*7.9+18);
     return {
-      path:`<g class="network-flight ${color}${lost}" data-flight="${packet.index}"${demo?` data-route="${esc(way.join(' '))}"`:''}><path class="packet-route" d="${d}"/><path class="packet-trace active-link" pathLength="1" d="${d}"/></g>`,
-      token:`<g class="packet-token ${color}${lost}" data-margin="${width/2+8}"><circle class="packet-point" r="5.5"/><path class="packet-drop" d="M-4-4 4 4m-8 0 8-8"/><g class="token-label"><rect x="${-width/2}" y="-25" width="${width}" height="25" rx="4"/><text x="0" y="-8" text-anchor="middle">${esc(label)}</text></g></g>`
+      path:`<g class="network-flight ${color}${lost}" data-flight="${packet.index}"${demo?` data-route="${esc(way.join(' '))}"`:''}><path class="packet-route" d="${d}"/><path class="packet-trace active-link" pathLength="1" d="${d}"/><path class="packet-trail" pathLength="1" d="${d}"/><g transform="translate(${points[0].join(' ')})"><circle class="launch-ring" r="9"/></g>${packet.lost?'<g class="static-drop"><circle r="7"/><path d="M-3-3 3 3m-6 0 6-6"/></g>':''}</g>`,
+      token:`<g class="packet-token ${color}${lost}" data-margin="${width/2+8}"><circle class="impact-ring" r="11"/><circle class="packet-point" r="7"/><path class="packet-heading" d="M-2-3 1.5 0-2 3"/><path class="packet-check" d="M-3 0-1 2l4-4"/><path class="packet-drop" d="M-3-3 3 3m-6 0 6-6"/><g class="token-label"><rect x="${-width/2}" y="-25" width="${width}" height="25" rx="4"/><text x="0" y="-8" text-anchor="middle">${esc(label)}</text></g></g>`
     };
   }
   function sequence(lesson,width,txt,t) {
@@ -1642,7 +1665,7 @@ globalThis.ExplorerFlows = {
         const xLabel=same?from+13:(from+to)/2;
         const dropX=from+(to-from)*.58;
         const endpoint=p.lost?`<path class="drop-mark receive-mark" d="M${dropX-4} ${endY-4}l8 8m-8 0 8-8"/>`:`<path class="arrival receive-mark" d="M${to} ${endY}l${(same?1:-tip)*aw} -4v8Z"/>`;
-        lines+=`<g data-seq-packet="${p.index}" class="seq-event c-${p.color}${p.lost?' lost':''}" role="button" tabindex="0" aria-label="${esc(`${t('packet')} ${p.index+1}: ${p.info}${p.lost?' · '+t('lost'):''}`)}"><title>${esc(`${clock(p.ms)} · ${p.src} → ${p.dst} · ${p.info}`)}</title><rect class="hit" x="0" y="${y}" width="${w}" height="42" rx="1"/><text x="12" y="${put+4}" class="time">${clock(p.ms)}</text><path class="message" d="${d}"/><path class="packet-trace active-link" pathLength="1" d="${d}" aria-hidden="true"/><circle class="arrival" cx="${from}" cy="${same?put-5:put}" r="3"/>${endpoint}<text x="${xLabel}" y="${put-7}" text-anchor="middle" class="caption">${esc(message)}</text><circle class="seq-token" r="5" aria-hidden="true"/></g>`;
+        lines+=`<g data-seq-packet="${p.index}" class="seq-event c-${p.color}${p.lost?' lost':''}" role="button" tabindex="0" aria-label="${esc(`${t('packet')} ${p.index+1}: ${p.info}${p.lost?' · '+t('lost'):''}`)}"><title>${esc(`${clock(p.ms)} · ${p.src} → ${p.dst} · ${p.info}`)}</title><rect class="hit" x="0" y="${y}" width="${w}" height="42" rx="1"/><text x="12" y="${put+4}" class="time">${clock(p.ms)}</text><path class="message" d="${d}"/><path class="packet-trace active-link" pathLength="1" d="${d}" aria-hidden="true"/><path class="packet-trail" pathLength="1" d="${d}" aria-hidden="true"/><circle class="arrival" cx="${from}" cy="${same?put-5:put}" r="3"/>${endpoint}<text x="${xLabel}" y="${put-7}" text-anchor="middle" class="caption">${esc(message)}</text><circle class="seq-token" r="5" aria-hidden="true"/></g>`;
         y+=42;
       }
       y+=5;
@@ -2602,7 +2625,7 @@ globalThis.ExplorerSimplified = {
   const $=id=>document.getElementById(id);
   const q=(s,el=document)=>[...el.querySelectorAll(s)];
   const {lessons,byId,speeds,search,stepFrame,decode,demoLinkState}=globalThis.ExplorerCore;
-  const {buildTimeline,readClock,packetProgress,cameraCue,ease}=globalThis.ExplorerPlayback;
+  const {buildTimeline,readClock,flightMotion,beatMotion,cameraCue,ease}=globalThis.ExplorerPlayback;
   const {network,networkLayout,networkFlight,sequence,esc,clock,icon}=globalThis.ExplorerViews;
   const lang=globalThis.ExplorerLanguage;
   const store={get(key,fallback){try{return JSON.parse(localStorage.getItem(`ntt-explorer.${key}`))??fallback;}catch{return fallback;}},set(key,val){try{localStorage.setItem(`ntt-explorer.${key}`,JSON.stringify(val));}catch{ /* Portable file mode remains usable without persistence. */ }}};
@@ -2829,7 +2852,10 @@ globalThis.ExplorerSimplified = {
         const p=st.lesson.packets[f.packet], parts=networkFlight(net.layout,p);
         net.tracks.insertAdjacentHTML('beforeend',parts.path);net.tokens.insertAdjacentHTML('beforeend',parts.token);
         const group=net.tracks.lastElementChild,token=net.tokens.lastElementChild,path=group.querySelector('.packet-trace');
-        net.flights.set(f.packet,{f,p,group,path,token,length:path.getTotalLength(),label:token.querySelector('.token-label'),margin:Number(token.dataset.margin)});
+        const length=path.getTotalLength(), drop=group.querySelector('.static-drop');
+        if(drop){const pt=path.getPointAtLength(length*flightMotion(f.travel,f.travel,true).progress);drop.setAttribute('transform',`translate(${pt.x} ${pt.y})`);}
+        net.flights.set(f.packet,{f,p,group,path,token,length,label:token.querySelector('.token-label'),
+          heading:token.querySelector('.packet-heading'),trail:group.querySelector('.packet-trail'),margin:Number(token.dataset.margin)});
       }
       const binding=net.flights.get(f.packet), primary=f.packet===st.active;
       binding.path.id=primary?'packet-track':'';
@@ -2872,7 +2898,7 @@ globalThis.ExplorerSimplified = {
     seq.bands.forEach(node=>node.classList.toggle('active',Number(node.dataset.seqStep)===st.stage));
     seq.flights=frames.map(f=>{
       const group=seq.rows[f.packet],path=group.querySelector('.packet-trace');
-      return {f,p:st.lesson.packets[f.packet],group,path,token:group.querySelector('.seq-token'),length:path.getTotalLength()};
+      return {f,p:st.lesson.packets[f.packet],group,path,token:group.querySelector('.seq-token'),trail:group.querySelector('.packet-trail'),length:path.getTotalLength()};
     });
     const anchor=seq.rows[st.active]?.querySelector('.hit')??seq.bands[st.stage]?.querySelector('text');
     seq.scroll=null;
@@ -2904,6 +2930,7 @@ globalThis.ExplorerSimplified = {
     if(!force&&stage.dataset.captionKey===key)return;
     const detail=$('caption-detail'), detailKey=`${st.lesson.id}/${st.ev}/${st.lang}`, oldScroll=detail.dataset.event===detailKey?detail.scrollTop:0;
     stage.dataset.captionKey=key;stage.dataset.phase=mode;stage.dataset.running=String(running);detail.dataset.event=detailKey;
+    stage.dataset.beat=f?(packet?'packet':'reading'):'idle';
     const state=mode==='idle'?t('sample'):t(mode==='step-done'?'stepDone':mode);
     $('caption-state').textContent=(st.paused?t('paused')+' · ':'')+state;
     const step=st.lesson.steps[f?.step];
@@ -2963,17 +2990,26 @@ globalThis.ExplorerSimplified = {
     }
   }
   function paintFlight(binding,elapsed,frame,layout){
-    const {f,p,group,path,token,length,label,margin}=binding;
-    const age=elapsed+frame.start-f.start, u=packetProgress(age,f.travel,p.lost), landed=age>=f.travel;
-    const state=landed?(p.lost?'dropped':'arrived'):'transit';
+    const {f,p,group,path,token,length,label,heading,trail,margin}=binding;
+    const age=elapsed+frame.start-f.start, motion=flightMotion(age,f.travel,p.lost), u=motion.progress;
+    const state=motion.landed?(p.lost?'dropped':'arrived'):'transit';
     if(group.dataset.flightState!==state)group.dataset.flightState=state;
     path.style.strokeDashoffset=String(1-u);
     if(reduced.matches)return;
+    trail.style.strokeDasharray=`${motion.tail.toFixed(4)} 2`;
+    trail.style.strokeDashoffset=(motion.tail-u).toFixed(4);
+    trail.style.opacity=motion.tail>.008?'.85':'0';
     const point=path.getPointAtLength(length*u);
     token.style.transform=`translate(${point.x.toFixed(2)}px,${point.y.toFixed(2)}px)`;
     if(layout){
+      group.style.setProperty('--launch',motion.release.toFixed(3));
+      token.style.setProperty('--impact',motion.landed?motion.impact.toFixed(3):'0');
+      if(!motion.landed){
+        const next=path.getPointAtLength(Math.min(length,length*u+2));
+        heading.setAttribute('transform',`rotate(${Math.atan2(next.y-point.y,next.x-point.x)*180/Math.PI})`);
+      }
       const x=Math.max(margin,Math.min(layout.w-margin,point.x));
-      const y=Math.max(-19,29-point.y);
+      const y=Math.max(-24,29-point.y)+(1-beatMotion(age,250).settle)*4;
       label.style.transform=`translate(${(x-point.x).toFixed(2)}px,${y}px)`;
       if(token.dataset.flightState!==state)token.dataset.flightState=state;
       token.dataset.primary=String(p.index===st.active);
@@ -2983,6 +3019,9 @@ globalThis.ExplorerSimplified = {
   function paint(elapsed){
     if(st.inspect>=0)return;
     const frame=currentEvent();
+    const caption=$('stage-caption'), motion=beatMotion(elapsed,eventLimit(frame));
+    caption.style.setProperty('--beat-progress',reduced.matches?(st.end?'1':'0'):motion.progress.toFixed(4));
+    caption.style.setProperty('--beat-settle',!frame||reduced.matches||(!st.paused&&st.startedAt===null)?'1':motion.settle.toFixed(3));
     if(st.mode==='network'&&net){
       paintFocus(frame,elapsed);
       for(const b of net.flights.values())paintFlight(b,elapsed,frame,net.layout);
