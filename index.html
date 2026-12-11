@@ -130,6 +130,8 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 .network-svg :is(.original-link,.mirror-link){stroke:var(--series);stroke-width:1.5}
 .network-svg .original-link{stroke-dasharray:none}
 .erspan-key text,.demo-key text{fill:var(--ink);font-size:12px;font-weight:650;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+.compare-control{max-width:100%;margin:0 0 9px;padding:5px 8px;border:1px solid var(--border);border-radius:4px;background:var(--paper);color:var(--accent);font-size:12px;text-align:start;cursor:pointer}
+.compare-control:hover{border-color:var(--accent)}
 .network-svg [data-state=primary] .link,.network-svg [data-state=overlay] .link{stroke:var(--green);stroke-width:2;stroke-dasharray:none}
 .network-svg [data-state=control] .link{stroke:var(--violet);stroke-width:1.8;stroke-dasharray:6 4}
 .network-svg [data-state=down] .link{opacity:.45;stroke-dasharray:2 5}
@@ -744,6 +746,23 @@ Hello 發現鄰居|Discover neighbors with Hello|R1、R2 在點對點鏈路送�
 Controller 下發可用路由|Distribute selected routes|本例控制策略允許，Controller 將前綴與相關 TLOC 資訊送給 Edge B。OMP 也可宣告服務路由，但本例不模擬服務鏈。|The Controller permits and advertises the prefix and related TLOC information to Edge B. OMP can also advertise service routes; this example does not simulate service chaining.
 Edge 之間直接轉送|Forward Edge to Edge|假設路由已安裝、資料路徑可用且 BFD 正常；Edge B 經 IPsec 覆疊送往 Edge A，不經過 Controller。|With the route installed and the data path and BFD up, Edge B sends data to Edge A over the IPsec overlay, not through the Controller.
 撤回站點前綴|Withdraw the site prefix|Edge A 撤回 192.0.2.0/24，Controller 將撤回通知 Edge B。若無替代路由，Edge B 移除該路由；撤回前綴不等於 TLOC 或隧道失效。|Edge A withdraws 192.0.2.0/24 through the Controller. Edge B removes the route if there is no alternative. Withdrawing a prefix is not the same as losing a TLOC or tunnel.`);
+  add('sdwan-dtls','base','SD-WAN DTLS','Cisco Catalyst SD-WAN 控制連線：DTLS 1.2|Cisco Catalyst SD-WAN Control Connections: DTLS 1.2','5','UDP 12346（本例 Controller 端）|UDP 12346 (Controller in this example)','DTLS 1.2 / UDP','Cisco Catalyst SD-WAN Design Guide','一台 WAN Edge、單一傳輸，示範先經 Validator 取得 Controller 資訊，再以 DTLS 1.2 建立控制連線。這是教學示意，不是通用的版本、埠號或封包擷取。|One WAN Edge on one transport discovers its Controller through the Validator, then establishes a DTLS 1.2 control connection. This is an illustration, not a version or port guarantee or a packet capture.',`
+經 Validator 探索|Discover peers through the Validator|WAN Edge 經 DTLS 接觸 Validator。通過身分驗證與授權後取得控制元件資訊。此步只播放啟始與加密回覆，省略中間交握。|The WAN Edge contacts the Validator via DTLS. Only after authentication and authorization does it receive control-component information. This step samples the start and the protected referral, omitting intermediate handshake messages.
+Cookie 往返，封包遺失|Exchange the cookie and lose a datagram|Edge 直接透過 UDP 送 ClientHello 至 Controller。不先做 TCP 交握。此例 Controller 回 HelloVerifyRequest；帶 Cookie 的 ClientHello 在途中遺失。Cookie 不取代憑證驗證。|The Edge sends ClientHello over UDP without a TCP handshake. The Controller replies with HelloVerifyRequest. The ClientHello carrying the cookie is lost in this example. A cookie is not certificate authentication.
+由 DTLS 重送握手訊息|Retransmit from DTLS, not UDP|等待逾時後，Edge 重送含 Cookie 的 ClientHello。動畫中的交握訊息序號相同，紀錄序號不同。UDP 本身沒有重送，DTLS 應用資料也不因此變成可靠串流。|On timeout the Edge resends ClientHello with the cookie: same handshake message sequence, new record sequence. UDP does not retransmit, and DTLS application data does not become a reliable stream.
+雙向身分驗證與金鑰交換|Authenticate both peers and exchange keys|雙方確認憑證信任與私鑰持有，並協商工作金鑰；Cisco 的設備身分與授權仍是額外條件。本圖以完整憑證式交握的部分訊息示意。|The peers check certificate trust, prove possession of their private keys and negotiate keys. Cisco device identity and authorization still matter. The diagram shows selected messages from a full certificate-based handshake.
+Finished 確認交握完成|Verify the handshake with Finished|雙方交換 ChangeCipherSpec 與受保護的 Finished，驗證交握紀錄。看到 ClientHello 或 Cookie 往返，不代表安全通道已建立。|The peers exchange ChangeCipherSpec and protected Finished messages to verify the handshake transcript. A ClientHello or cookie exchange alone does not establish the secure channel.
+Controller 上的 OMP|Run OMP over the Controller channel|控制安全通道建立後，Edge 與 Controller 建立 OMP 對等關係。綠色代表受保護的控制資料，並非使用者流量；檢查器不顯示 OMP 明文。|After establishing the secure channel, the Edge peers with the Controller using OMP. Green marks protected control traffic, not user traffic. OMP plaintext is not available to the inspector.
+分清 Manager 與 Validator|Distinguish Manager and Validator|Manager 可經獨立安全通道用 NETCONF 下發設定；Validator 負責探索及初始授權。WAN Edge 在部分控制連線不足的情況可維持 Validator 連線，本課不假定它一定關閉。|The Manager can provision the Edge with NETCONF over a separate secure channel. The Validator handles discovery and initial authorization. An Edge can retain its Validator connection when expected control connections are missing; teardown is not assumed here.`);
+
+  add('sdwan-tls','base','SD-WAN TLS','Cisco Catalyst SD-WAN 控制連線：TLS 1.2|Cisco Catalyst SD-WAN Control Connections: TLS 1.2','5','TCP 23456（本例 Controller 端）|TCP 23456 (Controller in this example)','TLS 1.2 / TCP','Cisco Catalyst SD-WAN Design Guide','同一台 WAN Edge 的對照範例：Validator 探索仍走 DTLS；前往 Controller 的控制連線在兩端支援且選用 TLS 的前提下，先建立 TCP。|The same Edge still uses DTLS for Validator discovery. For the Controller connection in this example, the peers support and select TLS, so the Edge establishes TCP first.',`
+探索仍使用 DTLS|Discover peers over DTLS first|Edge 先透過已驗證的 Validator 連線取得 Controller 資訊。這筆示意的是 UDP 上的受保護回覆；改用 TLS 的是後續 Controller 連線。|The Edge first discovers the Controller through an authenticated Validator connection. The sampled referral remains protected over UDP. Only the following Controller connection uses TLS in this lesson.
+TCP 三向交握|Establish TCP with a three-way handshake|Edge 送 SYN，Controller 回 SYN-ACK，Edge 再回 ACK。此時只有可靠的 TCP 位元組串流，尚未驗證對端的 TLS 身分。|The Edge sends SYN, the Controller returns SYN-ACK, and the Edge sends ACK. The result is a reliable TCP stream, not an authenticated TLS channel yet.
+在 TCP 上協商 TLS|Negotiate TLS over TCP|ClientHello 和 ServerHello 在 TCP 上交換；此例使用 TLS 1.2 完整交握，沒有 DTLS 的 HelloVerifyRequest。遺失的 TCP 資料由 TCP 重送，不由 TLS 重送交握批次。|ClientHello and ServerHello travel over TCP in this TLS 1.2 full-handshake example. There is no DTLS HelloVerifyRequest. TCP retransmits lost stream data, rather than TLS retransmitting flights.
+驗證雙方身分|Authenticate both peers|Controller 提供憑證並要求 Edge 憑證；Edge 提供憑證與持有私鑰的證明。雙方驗證信任鏈；設備授權不等同憑證有效。|The Controller presents its certificate and requests the Edge certificate. The Edge presents its certificate and proof of private-key possession. The peers validate trust chains; a valid certificate does not replace device authorization.
+Finished 後才可交換控制資料|Verify Finished before control data|雙方以 ChangeCipherSpec 切換到協商的保護狀態，再用 Finished 確認交握完整性。封包檢查器以未知位元組表示受保護內容。|Both peers use ChangeCipherSpec to switch to negotiated protection and Finished to verify the handshake. The inspector represents protected content as unknown bytes.
+建立 OMP，區別資料平面|Start OMP without carrying user traffic|Edge 與 Controller 建立 OMP 對等關係。Manager 的 NETCONF 另走其控制通道；Edge 間的使用者流量不繞 Controller。|The Edge and Controller peer using OMP. The Manager uses its own control channel for NETCONF; Edge-to-Edge user traffic does not traverse the Controller.
+用時序比較兩種模式|Compare the two sequences|回到總覽切換 DTLS 課程，比較 UDP Cookie／重送與 TCP 三向交握。動畫間隔是閱讀節奏，不是實際逾時值或防火牆規則。|Return to the overview and open the DTLS lesson to compare UDP cookies and retransmission with the TCP three-way handshake. The timing is for reading, not a timeout or firewall rule.`);
 })(globalThis.ExplorerCatalog);
 </script>
 <script>
@@ -845,6 +864,69 @@ globalThis.ExplorerFlows = {
     ['edgeA','ctrl','control'],['ctrl','edgeB','control'],['edgeA','edgeB','overlay']
   ]}]
 };
+
+// Sampled control-plane messages, not packet captures or a production port matrix.
+(() => {
+  const actors=[['wanEdge','WAN Edge','192.0.2.10'],['validator','Validator','198.51.100.30'],['ctrl','Controller','203.0.113.20']];
+  const ips=Object.fromEntries(actors.map(([id,,ip])=>[id,ip]));
+  const pair=(from,to)=>[ips[from],ips[to]];
+  const scene={map:{wanEdge:[.18,.51],validator:[.70,.25],ctrl:[.77,.69]},links:[
+    ['wanEdge','validator','control',1,'standby'],['wanEdge','ctrl','standby',1,'control',5,'primary']
+  ],control:true};
+  const tags={1:'ClientHello',2:'ServerHello',3:'HelloVerifyRequest',11:'Certificate',13:'CertificateRequest',15:'CertificateVerify'};
+  const make=datagram=>{
+    const packets=[];
+    let seq={wanEdge:1000,ctrl:5000}, time=0;
+    const row=(step,from,to,proto,tag,info,n,color,lost,sample)=>{
+      packets.push([step,from,to,time++*4,...pair(from,to),proto,tag,info,`${Math.max(60,n)} B`,color,lost,undefined,sample]);
+    };
+    const udp=(step,from,to,tag,info,length,record)=>{
+      const {hs,messageSeq,recordSeq,epoch=0,type=22,lost=0}=record;
+      const size=length+(hs===undefined?0:12);
+      row(step,from,to,'DTLSv1.2',tag,`12346 → 12346 · ${info}`,55+size,type===23?'green':'violet',lost,
+        {type,length,hs,messageSeq,recordSeq,epoch});
+    };
+    const tcp=(step,from,to,flags,tag,extra='',record)=>{
+      const tcpOptions=flags.includes('SYN')?12:0;
+      const recordSize=record?5+record.length+(record.hs===undefined?0:4):0;
+      const ports=from==='wanEdge'?'53000 → 23456':'23456 → 53000';
+      const info=`${ports} · [${flags}] · Seq=${seq[from]} Ack=${flags.includes('ACK')?seq[to]:0}${extra?' · '+extra:''}`;
+      row(step,from,to,record?'TLSv1.2':'TCP',tag,info,54+tcpOptions+recordSize,record?(record.type===23?'green':'violet'):'teal',0,record);
+      seq[from]+=recordSize+Number(flags.includes('SYN'));
+    };
+    const out=(step,from,tag,info,length,h,opts={})=>{
+      const to=from==='wanEdge'?'ctrl':'wanEdge';
+      if(datagram)udp(step,from,to,tag,info,length,{hs:h,...opts});
+      else tcp(step,from,to,'PSH, ACK',tag,info,{type:22,length,hs:h,...opts});
+    };
+    const hello=(step,from,h,len,opts)=>out(step,from,tags[h],from==='wanEdge'?'Offer protocol/cipher parameters':'Select TLS-family parameters',len,h,opts);
+    if(datagram)udp(0,'wanEdge','validator','ClientHello','Discovery starts over UDP; subsequent handshake omitted',62,{hs:1,messageSeq:0,recordSeq:0});
+    udp(0,'validator','wanEdge','Validator referral','Protected Cisco discovery sample · DTLS in both modes',44,{type:23,epoch:1,recordSeq:1});
+    if(datagram){
+      hello(1,'wanEdge',1,62,{messageSeq:0,recordSeq:0});
+      udp(1,'ctrl','wanEdge',tags[3],'Stateless cookie challenge',23,{hs:3,messageSeq:0,recordSeq:0});
+      udp(1,'wanEdge','ctrl','ClientHello + cookie','Cookie echoed · this datagram is lost',82,{hs:1,messageSeq:1,recordSeq:1,lost:1});
+      udp(2,'wanEdge','ctrl','Retry ClientHello','Same message_seq 1 · new record sequence 2',82,{hs:1,messageSeq:1,recordSeq:2});
+      hello(2,'ctrl',2,54,{messageSeq:1,recordSeq:1});
+    }else{
+      tcp(1,'wanEdge','ctrl','SYN','SYN');
+      tcp(1,'ctrl','wanEdge','SYN, ACK','SYN-ACK');
+      tcp(1,'wanEdge','ctrl','ACK','ACK');
+      hello(2,'wanEdge',1,62);hello(2,'ctrl',2,54);
+    }
+    out(3,'ctrl','Controller cert','Certificate chain · illustrative size',560,11,{messageSeq:2,recordSeq:2});
+    out(3,'ctrl',tags[13],'Client certificate is requested · intermediate messages omitted',40,13,{messageSeq:4,recordSeq:4});
+    out(3,'wanEdge','Edge cert','Edge identity · illustrative certificate size',560,11,{messageSeq:2,recordSeq:3});
+    out(3,'wanEdge',tags[15],'Proof of private-key possession · intermediate messages omitted',72,15,{messageSeq:4,recordSeq:5});
+    for(const from of ['wanEdge','ctrl']){
+      out(4,from,'ChangeCipherSpec','Switch to negotiated protection',1,undefined,{type:20,recordSeq:6});
+      out(4,from,'Finished','Protected handshake verification',40,undefined,{epoch:1,recordSeq:0});
+    }
+    out(5,'wanEdge','OMP control','Protected application data · not user traffic',64,undefined,{type:23,epoch:1,recordSeq:1});
+    return [null,actors,packets,scene];
+  };
+  Object.assign(globalThis.ExplorerFlows,{'sdwan-dtls':make(true),'sdwan-tls':make(false)});
+})();
 </script>
 <script>
 'use strict';
@@ -868,7 +950,8 @@ globalThis.ExplorerFlows = {
     remote:['對方的路由器','Peer router','198.51.100.200','router'], analyzer:['分析器','Analyzer','','laptop'],
     ...Object.fromEntries([1,2,3,4].map(n=>['r'+n,['R'+n,'R'+n,'','router']])),
     ...Object.fromEntries([1,2,3].map(n=>['sw'+n,['SW'+n,'SW'+n,'','switch']])),
-    edgeA:['Edge A','Edge A','','router'],edgeB:['Edge B','Edge B','','router'],ctrl:['Controller','Controller','','rack']
+    edgeA:['Edge A','Edge A','','router'],edgeB:['Edge B','Edge B','','router'],ctrl:['Controller','Controller','','rack'],
+    wanEdge:['WAN Edge','WAN Edge','','router'],validator:['Validator','Validator','','shield']
   };
   const names = {
     'SIP Server':'SIP 伺服器', 'Their Laptop':'對方的筆記型電腦', 'Access Point':'無線基地台', 'Home Router':'家用路由器',
@@ -884,8 +967,8 @@ globalThis.ExplorerFlows = {
   const lessons = catalog.map(lesson => {
     const [port, actorRows, packetRows, demo] = root.ExplorerFlows[lesson.id];
     const actors = actorsFor(lesson.id,actorRows);
-    const packets = packetRows.map(([step,from,to,ms,src,dst,proto,tag,info,size,color,lost,via],index)=>
-      ({lesson:lesson.id,step,from,to,ms,src,dst,proto,tag,info,size,color,lost:Boolean(lost),port,index,via}));
+    const packets = packetRows.map(([step,from,to,ms,src,dst,proto,tag,info,size,color,lost,via,sample],index)=>
+      ({lesson:lesson.id,step,from,to,ms,src,dst,proto,tag,info,size,color,lost:Boolean(lost),port,index,via,sample}));
     return {...lesson,actors,packets,demo};
   });
   function demoLinkState([,,initial,...changes], step) {
@@ -918,6 +1001,7 @@ globalThis.ExplorerFlows = {
   const mask = n=>Array(Math.max(0,n)).fill(null);
   const u16 = n=>[(n>>>8)&255,n&255];
   const u32 = n=>[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255];
+  const u24 = n=>u32(n).slice(1);
   const le32 = n=>u32(n).reverse();
   const hex = (n,w=2)=>'0x'+n.toString(16).padStart(w,'0');
   const field = (label,at,len,value,note='')=>({label,at,len,value,note});
@@ -974,8 +1058,27 @@ globalThis.ExplorerFlows = {
     const shown=p.size.includes('KB')?Math.round(n*1000):n;
     return Number.isFinite(shown)?Math.max(4,Math.min(112,Math.round(shown-overhead))):24;
   }
+  function controlRecord(p) {
+    const dtls=p.proto==='DTLSv1.2';
+    const {type,length,hs,messageSeq,recordSeq,epoch}=p.sample;
+    const clear=hs!==undefined, header=dtls?13:5;
+    const handshake=clear?(dtls?[hs,...u24(length),...u16(messageSeq),...zero(3),...u24(length)]:[hs,...u24(length)]):[];
+    const recordLen=handshake.length+length, version=dtls?[0xfe,0xfd]:[3,3];
+    // Record/handshake headers only. Do not expose fabricated certificates, cookies or ciphertext.
+    const b=[type,...version,...(dtls?[...u16(epoch),0,0,...u32(recordSeq)]:[]),...u16(recordLen),...handshake,...(type===20?[1]:mask(length))];
+    const names={20:'ChangeCipherSpec',22:clear?'Handshake':'Protected Handshake',23:'Application Data'};
+    const f=[field('Content type',0,1,`${type} · ${names[type]}`),field('Record version',1,2,dtls?'0xfefd · DTLS 1.2':'0x0303 · TLS 1.2'),
+      ...(dtls?[field('Epoch',3,2,String(epoch)),field('Record sequence',5,6,String(recordSeq))]:[]),field('Length',header-2,2,`${recordLen} B`)];
+    if(clear){
+      f.push(field('Message type',header,1,`${hs} · ${p.tag}`),field('Message length',header+1,3,`${length} B`));
+      if(dtls)f.push(field('Handshake sequence',header+4,2,String(messageSeq)),field('Fragment offset',header+6,3,'0'),field('Fragment length',header+9,3,`${length} B`));
+    }
+    f.push(field(type===20?'ChangeCipherSpec':'Unmodeled payload',header+handshake.length,length,type===20?'1':clear?'—':'Encrypted'));
+    return part(dtls?'DTLS Record':'TLS Record',b,f,p.color);
+  }
   function upper(p) {
     const {proto,info,tag,src,dst,index}=p, n=cappedBody(p), response=p.color==='violet'||/Reply|Response|Offer|ACK/.test(info);
+    if(p.sample)return controlRecord(p);
     if(proto==='OSPF') {
       const type={Hello:1,DBD:2,LSR:3,LSU:4,LSAck:5}[tag];
       const [id,neighbor]=[p.from,p.to].map(k=>[192,0,2,Number(k.slice(1))]);
@@ -1502,7 +1605,7 @@ globalThis.ExplorerFlows = {
     }).join('');
     const title=n=>txt(scene[n].title);
     const desc=erspan?`${t('erspanOriginal')}: ${['client','switch','lan'].map(title).join(' → ')}. ${t('erspanMirror')}: ${['switch','router','analyzer'].map(title).join(' → ')}.`:names.map(title).join(' · ');
-    const labels=erspan?['erspanOriginal','erspanMirror']:lesson.id==='omp'?['demoIpsec','demoOmpControl']:demo?['demoData','demoControl']:null;
+    const labels=erspan?['erspanOriginal','erspanMirror']:demo?.control?['demoProtected','demoHandshake']:lesson.id==='omp'?['demoIpsec','demoOmpControl']:demo?['demoData','demoControl']:null;
     const key=labels?`<g class="${erspan?'erspan-key':'demo-key'}" aria-hidden="true"><path class="link original-link c-green" d="M12 17h20"/><text x="39" y="21">${esc(t(labels[0]))}</text><path class="link mirror-link c-violet" d="M145 17h20"/><text x="172" y="21">${esc(t(labels[1]))}</text></g>`:'';
     return `<svg class="network-svg${small?' is-compact':''}" viewBox="0 0 ${w} ${h}" role="img" aria-labelledby="network-title network-description" focusable="false"><title id="network-title">${esc(lesson.name+' · '+t('network'))}</title><desc id="network-description">${esc(desc)}</desc><g class="network-world"><g class="topology-links">${links}</g><g class="network-tracks" aria-hidden="true"></g>${nodes}<g class="network-tokens" aria-hidden="true"></g></g>${key}</svg>`;
   }
@@ -1568,6 +1671,7 @@ globalThis.ExplorerFlows = {
     erspanTypesNote:'Type I／II：0x88BE。I 無 ERSPAN 標頭；II 含 Session ID。Type III：0x22EB，含時間戳。',
     erspanSecurityNote:'GRE 封裝不會加密副本；只應在受控的監控網路傳輸。',
     demoDown:'鏈路中斷', demoBlocked:'阻擋資料', demoControl:'控制訊息', demoData:'資料流量', demoPorts:'連接埠', demoOmpControl:'OMP 控制', demoIpsec:'IPsec 資料',
+    demoProtected:'受保護控制', demoHandshake:'安全交握', compareTls:'切換至 TLS 控制連線', compareDtls:'切換至 DTLS 控制連線',
     wireTime:'封包時間', wireTimeNote:'範例封包的相對時間，不隨動畫播放倍率改變。',
     ready:'待播放', reading:'閱讀步驟', transit:'傳送中', arrived:'已抵達', dropped:'途中遺失', paused:'已暫停', stepDone:'本步結束',
     playStep:'播放本步', replayStep:'重播本步', playStepTip:'只播放目前這個步驟，結束後停留；按主播放鍵可接續後續步驟。',
@@ -1594,6 +1698,7 @@ globalThis.ExplorerFlows = {
     erspanTypesNote:'Types I and II both use GRE type 0x88BE. I has no ERSPAN header; II has a Session ID. III uses 0x22EB and adds a timestamp.',
     erspanSecurityNote:'GRE does not encrypt the copy. Send it only across a controlled monitoring network.',
     demoDown:'Link down', demoBlocked:'Data blocked', demoControl:'Control messages', demoData:'Data traffic', demoPorts:'Ports', demoOmpControl:'OMP control', demoIpsec:'IPsec data',
+    demoProtected:'Protected control', demoHandshake:'Secure handshake', compareTls:'Switch to TLS control', compareDtls:'Switch to DTLS control',
     wireTime:'Wire time', wireTimeNote:'Relative time in the packet sample; playback speed does not change it.',
     ready:'Ready', reading:'Read the step', transit:'In transit', arrived:'Arrived', dropped:'Dropped in transit', paused:'Paused', stepDone:'Step finished',
     playStep:'Play this step', replayStep:'Replay step', playStepTip:'Play only the current step and stop at the end. The main Play button continues through the lesson.',
@@ -1607,6 +1712,7 @@ globalThis.ExplorerFlows = {
   };
   const fieldTw={'Transaction ID':'交易 ID','Flags':'旗標','Questions':'問題數','Answers':'回覆數','Authority':'權威記錄數','Additional':'額外記錄數','Question':'問題','Answer record':'回覆記錄','Authority record':'權威記錄','Hardware type':'硬體類型','Operation':'作業','Sender MAC':'傳送者 MAC','Sender IP':'傳送者 IP','Target MAC':'目標 MAC','Target IP':'目標 IP','Destination MAC':'目的 MAC','Source MAC':'來源 MAC','EtherType':'乙太類型','Source port':'來源連接埠','Destination port':'目的連接埠','Length':'長度','Checksum':'總和檢查碼','Sequence':'序號','Acknowledgement':'確認序號','Header size':'標頭長度','Window':'接收視窗','Options':'選項','Version':'版本','Version / header size':'版本／標頭長度','DSCP / ECN':'DSCP／ECN','Total length':'總長度','Identification':'識別碼','TTL':'存活時間 TTL','Protocol':'上層協定','Header checksum':'標頭總和檢查碼','Source IP':'來源 IP','Destination IP':'目的 IP','Request line':'請求列','Status line':'狀態列','Headers':'標頭','Unmodeled payload':'未建模資料','Content type':'內容類型','Legacy version':'傳統版本欄位','Type':'類型','Code':'代碼','Message body':'訊息本文','Group':'多播群組','Version / mode':'版本／模式','Stratum':'層級','Poll':'輪詢','Transmit timestamp':'發送時間戳','Marker':'標記','Message type':'訊息類型','AS number':'AS 編號','Hold time':'維持時間','Client address':'用戶端位址','Your address':'分配位址','Client MAC':'用戶端 MAC','Identifier':'識別碼','Authenticator':'驗證資料','Attributes':'屬性','EAP code':'EAP 代碼','Frame control':'訊框控制','Frame body':'訊框內容','Receiver':'接收端','Transmitter':'發送端','Version / type':'版本／類型','Session ID':'會話 ID','Protocol ID':'協定 ID','Unit ID':'單元 ID','Function':'功能','Command / method':'方法／命令','Endpoint':'端點','Sender index':'發送端索引','Peer index':'對端索引','Counter':'計數器','Header form':'標頭形式','Payload length':'資料長度','Next header':'下一標頭','Hop limit':'躍點上限','Minimum frame padding':'最小訊框填充','Payload type':'資料類型','Timestamp':'時間戳','Magic cookie':'魔術值','Message length':'訊息長度','FIN / opcode':'FIN／操作碼','Mask / length':'遮罩／長度','Masking key':'遮罩金鑰'};
   Object.assign(fieldTw,{'Protocol type':'協定類型','Version / VLAN':'版本／VLAN','CoS / En / T':'優先等級／封裝／截斷旗標','Index':'埠索引',
+    'Record version':'紀錄版本','Epoch':'金鑰世代（Epoch）','Record sequence':'紀錄序號','Handshake sequence':'交握訊息序號','Fragment offset':'片段位移','Fragment length':'片段長度',
     'Router ID':'路由器 ID','Area ID':'區域 ID','Hello interval':'Hello 間隔','Dead interval':'鄰居失效間隔','LSA count':'LSA 數量','Opcode':'操作碼',
     'Root ID':'根橋 ID','Root path cost':'根路徑成本','Bridge ID':'橋接器 ID','Port ID':'埠 ID','Forward delay':'轉送延遲','Hold time':'維持時間','DSAP / SSAP':'目的／來源服務存取點'});
   const locales=[
@@ -1709,6 +1815,9 @@ globalThis.ExplorerSimplified = {
   "資料流量": "数据流量",
   "連接埠": "连接端口",
   "IPsec 資料": "IPsec 数据",
+  "受保護控制": "受保护控制",
+  "切換至 TLS 控制連線": "切换至 TLS 控制连接",
+  "切換至 DTLS 控制連線": "切换至 DTLS 控制连接",
   "封包時間": "数据包时间",
   "範例封包的相對時間，不隨動畫播放倍率改變。": "范例数据包的相对时间，不随动画播放倍率改变。",
   "閱讀步驟": "阅读步骤",
@@ -1838,6 +1947,11 @@ globalThis.ExplorerSimplified = {
   "協定類型": "协议类型",
   "優先等級／封裝／截斷旗標": "优先等级／封装／截断旗标",
   "埠索引": "端口索引",
+  "紀錄版本": "纪录版本",
+  "金鑰世代（Epoch）": "密钥世代（Epoch）",
+  "紀錄序號": "纪录序号",
+  "交握訊息序號": "交握消息序号",
+  "片段長度": "片段长度",
   "區域 ID": "区域 ID",
   "Hello 間隔": "Hello 间隔",
   "鄰居失效間隔": "邻居失效间隔",
@@ -2451,6 +2565,34 @@ globalThis.ExplorerSimplified = {
   "假設路由已安裝、資料路徑可用且 BFD 正常；Edge B 經 IPsec 覆疊送往 Edge A，不經過 Controller。": "假设路由已安装、数据路径可用且 BFD 正常；Edge B 经 IPsec 覆叠送往 Edge A，不经过 Controller。",
   "撤回站點前綴": "撤回站点前缀",
   "Edge A 撤回 192.0.2.0/24，Controller 將撤回通知 Edge B。若無替代路由，Edge B 移除該路由；撤回前綴不等於 TLOC 或隧道失效。": "Edge A 撤回 192.0.2.0/24，Controller 将撤回通知 Edge B。若无替代路由，Edge B 移除该路由；撤回前缀不等于 TLOC 或隧道失效。",
+  "Cisco Catalyst SD-WAN 控制連線：DTLS 1.2": "Cisco Catalyst SD-WAN 控制连接：DTLS 1.2",
+  "一台 WAN Edge、單一傳輸，示範先經 Validator 取得 Controller 資訊，再以 DTLS 1.2 建立控制連線。這是教學示意，不是通用的版本、埠號或封包擷取。": "一台 WAN Edge、单一传输，示范先经 Validator 取得 Controller 信息，再以 DTLS 1.2 创建控制连接。这是教学示意，不是通用的版本、端口号或数据包截取。",
+  "經 Validator 探索": "经 Validator 探索",
+  "WAN Edge 經 DTLS 接觸 Validator。通過身分驗證與授權後取得控制元件資訊。此步只播放啟始與加密回覆，省略中間交握。": "WAN Edge 经 DTLS 接触 Validator。通过身分验证与授权后取得控件信息。此步只播放启始与加密回复，省略中间交握。",
+  "Cookie 往返，封包遺失": "Cookie 往返，数据包遗失",
+  "Edge 直接透過 UDP 送 ClientHello 至 Controller。不先做 TCP 交握。此例 Controller 回 HelloVerifyRequest；帶 Cookie 的 ClientHello 在途中遺失。Cookie 不取代憑證驗證。": "Edge 直接通过 UDP 送 ClientHello 至 Controller。不先做 TCP 交握。此例 Controller 回 HelloVerifyRequest；带 Cookie 的 ClientHello 在途中遗失。Cookie 不取代凭证验证。",
+  "由 DTLS 重送握手訊息": "由 DTLS 重送握手消息",
+  "等待逾時後，Edge 重送含 Cookie 的 ClientHello。動畫中的交握訊息序號相同，紀錄序號不同。UDP 本身沒有重送，DTLS 應用資料也不因此變成可靠串流。": "等待逾时后，Edge 重送含 Cookie 的 ClientHello。动画中的交握消息序号相同，纪录序号不同。UDP 本身没有重送，DTLS 应用数据也不因此变成可靠串流。",
+  "雙向身分驗證與金鑰交換": "双向身分验证与密钥交换",
+  "雙方確認憑證信任與私鑰持有，並協商工作金鑰；Cisco 的設備身分與授權仍是額外條件。本圖以完整憑證式交握的部分訊息示意。": "双方确认凭证信任与私钥持有，并协商工作密钥；Cisco 的设备身分与授权仍是额外条件。本图以完整凭证式交握的部分消息示意。",
+  "Finished 確認交握完成": "Finished 确认交握完成",
+  "雙方交換 ChangeCipherSpec 與受保護的 Finished，驗證交握紀錄。看到 ClientHello 或 Cookie 往返，不代表安全通道已建立。": "双方交换 ChangeCipherSpec 与受保护的 Finished，验证交握纪录。看到 ClientHello 或 Cookie 往返，不代表安全信道已创建。",
+  "控制安全通道建立後，Edge 與 Controller 建立 OMP 對等關係。綠色代表受保護的控制資料，並非使用者流量；檢查器不顯示 OMP 明文。": "控制安全信道创建后，Edge 与 Controller 创建 OMP 对等关系。绿色代表受保护的控制数据，并非用户流量；检查器不显示 OMP 明文。",
+  "分清 Manager 與 Validator": "分清 Manager 与 Validator",
+  "Manager 可經獨立安全通道用 NETCONF 下發設定；Validator 負責探索及初始授權。WAN Edge 在部分控制連線不足的情況可維持 Validator 連線，本課不假定它一定關閉。": "Manager 可经独立安全信道用 NETCONF 下发设置；Validator 负责探索及初始授权。WAN Edge 在部分控制连接不足的情况可维持 Validator 连接，本课不假定它一定关闭。",
+  "Cisco Catalyst SD-WAN 控制連線：TLS 1.2": "Cisco Catalyst SD-WAN 控制连接：TLS 1.2",
+  "同一台 WAN Edge 的對照範例：Validator 探索仍走 DTLS；前往 Controller 的控制連線在兩端支援且選用 TLS 的前提下，先建立 TCP。": "同一台 WAN Edge 的对照范例：Validator 探索仍走 DTLS；前往 Controller 的控制连接在两端支持且选用 TLS 的前提下，先创建 TCP。",
+  "Edge 先透過已驗證的 Validator 連線取得 Controller 資訊。這筆示意的是 UDP 上的受保護回覆；改用 TLS 的是後續 Controller 連線。": "Edge 先通过已验证的 Validator 连接取得 Controller 信息。这笔示意的是 UDP 上的受保护回复；改用 TLS 的是后续 Controller 连接。",
+  "Edge 送 SYN，Controller 回 SYN-ACK，Edge 再回 ACK。此時只有可靠的 TCP 位元組串流，尚未驗證對端的 TLS 身分。": "Edge 送 SYN，Controller 回 SYN-ACK，Edge 再回 ACK。此时只有可靠的 TCP 字节串流，尚未验证对端的 TLS 身分。",
+  "在 TCP 上協商 TLS": "在 TCP 上协商 TLS",
+  "ClientHello 和 ServerHello 在 TCP 上交換；此例使用 TLS 1.2 完整交握，沒有 DTLS 的 HelloVerifyRequest。遺失的 TCP 資料由 TCP 重送，不由 TLS 重送交握批次。": "ClientHello 和 ServerHello 在 TCP 上交换；此例使用 TLS 1.2 完整交握，没有 DTLS 的 HelloVerifyRequest。遗失的 TCP 数据由 TCP 重送，不由 TLS 重送交握批量。",
+  "Controller 提供憑證並要求 Edge 憑證；Edge 提供憑證與持有私鑰的證明。雙方驗證信任鏈；設備授權不等同憑證有效。": "Controller 提供凭证并要求 Edge 凭证；Edge 提供凭证与持有私钥的证明。双方验证信任链；设备授权不等同凭证有效。",
+  "Finished 後才可交換控制資料": "Finished 后才可交换控制数据",
+  "雙方以 ChangeCipherSpec 切換到協商的保護狀態，再用 Finished 確認交握完整性。封包檢查器以未知位元組表示受保護內容。": "双方以 ChangeCipherSpec 切换到协商的保护状态，再用 Finished 确认交握完整性。数据包检查器以未知字节表示受保护内容。",
+  "建立 OMP，區別資料平面": "创建 OMP，区别数据平面",
+  "Edge 與 Controller 建立 OMP 對等關係。Manager 的 NETCONF 另走其控制通道；Edge 間的使用者流量不繞 Controller。": "Edge 与 Controller 创建 OMP 对等关系。Manager 的 NETCONF 另走其控制信道；Edge 间的用户流量不绕 Controller。",
+  "用時序比較兩種模式": "用时序比较两种模式",
+  "回到總覽切換 DTLS 課程，比較 UDP Cookie／重送與 TCP 三向交握。動畫間隔是閱讀節奏，不是實際逾時值或防火牆規則。": "回到总览切换 DTLS 课程，比较 UDP Cookie／重送与 TCP 三向交握。动画间隔是阅读节奏，不是实际逾时值或防火墙规则。",
   "文字標頭＋選用本文": "文本标头＋选用本文"
 };
 </script>
@@ -2592,6 +2734,10 @@ globalThis.ExplorerSimplified = {
     stp:'https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/17-18/configuration_guide/lyr2/b_1718_lyr2_9300_cg/configuring_spanning_tree_protocol.html',
     omp:'https://www.cisco.com/c/en/us/td/docs/solutions/CVD/SDWAN/cisco-sdwan-design-guide.html#ControlPlane'};
   function reference(l) {
+    if(l.demo?.control){
+      const refs=l.id==='sdwan-dtls'?[6347]:[5246,9293];
+      return `<a href="${officialLink.omp}" target="_blank" rel="noopener noreferrer">${esc(l.reference)}</a>`+refs.map(n=>`<br><a href="https://www.rfc-editor.org/info/rfc${n}" target="_blank" rel="noopener noreferrer">RFC ${n}</a>`).join('');
+    }
     if(l.id==='erspan')return `<a href="https://www.cisco.com/c/en/us/td/docs/IIOT/switches/ie35xx/sw-config-guide/17-17/b_ie3500_1717-cg/m-erspan.html" target="_blank" rel="noopener noreferrer">${esc(l.reference)}</a><br><a href="https://datatracker.ietf.org/doc/html/draft-foschiano-erspan-03" target="_blank" rel="noopener noreferrer">ERSPAN Internet-Draft</a>`;
     const nums=[...l.reference.matchAll(/\b\d{4}\b/g)].map(m=>m[0]);
     const href=officialLink[l.id]||(l.reference.startsWith('IEEE')?'https://standards.ieee.org/':null);
@@ -2611,7 +2757,8 @@ globalThis.ExplorerSimplified = {
     const packets=l.packets.filter(x=>x.step===i);
     const stepActors=step?[...new Set(packets.flatMap(p=>[p.from,p.to]))]:[];
     const endpointList=stepActors.length?`<ul class="overview-endpoints">${stepActors.map(n=>{const a=l.actors[n];return `<li>${icon('packet')}<span>${esc(txt(a.title))}<small dir="ltr">${esc(a.address)}</small></span></li>`;}).join('')}</ul>`:'';
-    $('overview-content').innerHTML=u+(step?endpointList:'')+`<dl class="overview-meta">${basics}${step?'':http+plus}${meta('defined',reference(l))}</dl>`;
+    const compare=!step&&l.demo?.control?`<button class="compare-control" type="button" data-control-lesson="${l.id==='sdwan-dtls'?'sdwan-tls':'sdwan-dtls'}">${esc(t(l.id==='sdwan-dtls'?'compareTls':'compareDtls'))}</button>`:'';
+    $('overview-content').innerHTML=u+(step?endpointList:'')+compare+`<dl class="overview-meta">${basics}${step?'':http+plus}${meta('defined',reference(l))}</dl>`;
   }
   function renderLanguage(){
     $('language-options').innerHTML=lang.locales.map(([id,code,name])=>`<button type="button" data-language="${id}" aria-pressed="${id===st.lang}" lang="${id==='tw'?'zh-Hant':id==='cn'?'zh-Hans':id}"><span class="lang-code">${code}</span><span>${esc(name)}</span>${id===st.lang?icon('check'):''}</button>`).join('')+(!lang.full(st.lang)?`<p>${esc(t('alternateLesson'))}</p>`:'');
@@ -2633,7 +2780,8 @@ globalThis.ExplorerSimplified = {
     box.querySelector('[data-action=speed]').value=String(speeds[st.speed]);
   }
   function renderLegend(){
-    const main=st.lesson.demo?{violet:st.lesson.id==='omp'?t('demoOmpControl'):t('demoControl'),green:st.lesson.id==='omp'?t('demoIpsec'):t('demoData')}:st.lesson.id==='erspan'?{green:t('erspanOriginal'),violet:t('erspanMirror')}:{blue:st.lesson.packets.some(p=>p.proto==='DNS')?'DNS':t('exchange'),green:st.lesson.packets.some(p=>p.proto==='TCP')?'TCP':t('control'),amber:t('request'),violet:t('response'),teal:st.lesson.packets.find(p=>p.color==='teal')?.proto||'UDP',slate:st.lesson.packets.find(p=>p.color==='slate')?.proto||t('exchange')};
+    const main=st.lesson.demo?.control?{teal:'TCP',violet:t('demoHandshake'),green:t('demoProtected')}:
+      st.lesson.demo?{violet:st.lesson.id==='omp'?t('demoOmpControl'):t('demoControl'),green:st.lesson.id==='omp'?t('demoIpsec'):t('demoData')}:st.lesson.id==='erspan'?{green:t('erspanOriginal'),violet:t('erspanMirror')}:{blue:st.lesson.packets.some(p=>p.proto==='DNS')?'DNS':t('exchange'),green:st.lesson.packets.some(p=>p.proto==='TCP')?'TCP':t('control'),amber:t('request'),violet:t('response'),teal:st.lesson.packets.find(p=>p.color==='teal')?.proto||'UDP',slate:st.lesson.packets.find(p=>p.color==='slate')?.proto||t('exchange')};
     $('legend').innerHTML=Object.keys(main).filter(k=>st.lesson.packets.some(p=>p.color===k)).map(k=>`<span><i class="legend-dot c-${k}"></i>${esc(main[k])}</span>`).join('');
   }
   const selectedRows=()=>st.ev<0?st.lesson.packets:st.lesson.packets.slice(0,st.shown+1);
@@ -3100,6 +3248,10 @@ globalThis.ExplorerSimplified = {
   $('mode-sequence').addEventListener('click',()=>switchView('sequence'));
   $('focus-toggle').addEventListener('click',toggleFocus);
   $('to-overview').addEventListener('click',reset);
+  $('overview-content').addEventListener('click',e=>{
+    const id=e.target.closest('button[data-control-lesson]')?.dataset.controlLesson;
+    if(id){choose(id);$('overview-content').querySelector('[data-control-lesson]')?.focus({preventScroll:true});}
+  });
   $('language-options').addEventListener('click',e=>{const el=e.target.closest('[data-language]');if(el)setLocale(el.dataset.language);});
   $('filters').addEventListener('click',e=>{
     const b=e.target.closest('[data-filter]');if(!b)return;
