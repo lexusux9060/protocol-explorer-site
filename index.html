@@ -541,6 +541,29 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 @media (min-width:681px){.workspace:has(.stage[data-depth=deep]){min-height:890px;grid-template-rows:minmax(665px,1fr) clamp(178px,22vh,247px)}.stage[data-depth=deep] :is(.network,.sequence){min-height:155px}}
 @media (prefers-reduced-motion:reduce){.process-field,.process-stack span,.process-key,.process-context,.process-value.to,.new-value{transform:none!important}.process-key-orb,.process-lane-pulse,.process-entry-token{display:none}.process-slab::before{transform:none!important}}
 @media print{.process-toolbar,.process-deck,.process-state-dialog{display:none!important}}
+/* Main-canvas device processing: shared event-driven view, not a caption. */
+#network-plot{position:absolute;inset:0}
+.network[data-processing-layout=true]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));grid-auto-rows:minmax(215px,1fr);gap:0;min-height:430px;align-items:stretch}
+.network[data-processing-layout=true] #network-plot{position:relative;inset:auto;min-width:0;min-height:215px;overflow:hidden}
+.network .network-processing{position:relative;min-width:0;min-height:215px;flex:none;border:0;border-inline-start:1px solid var(--border);border-block-start:1px solid var(--border);background:color-mix(in srgb,var(--paper) 96%,var(--blue));z-index:1;overflow:hidden}
+.stage .process-deck[data-canvas=true]{flex:0 0 auto!important}
+.stage[data-canvas-processing=true]{min-height:650px}
+.network-processing .process-scene-body{padding:8px 10px}
+.network-processing .process-entry-trace .process-table-scroll{overflow-x:auto}
+.network-processing .process-entry-trace td{font-size:11px}
+.network-processing .process-entry-trace [data-entry-slot=stored]{background:var(--proc-weak);font-weight:750}
+.network-processing .process-entry-trace [data-entry-slot=pending]{background:var(--surface)}
+.network-processing .process-entry-token{filter:drop-shadow(0 1px 2px color-mix(in srgb,var(--blue) 25%,transparent))}
+.network-processing .canvas-cam{padding:12px;overflow:auto;block-size:100%}
+.network-processing .canvas-cam h3{font-size:13px;margin:0 0 9px;color:var(--ink)}
+#canvas-flow{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:hidden}
+#canvas-flow path{fill:none;stroke:var(--blue);stroke-width:1.6;vector-effect:non-scaling-stroke}
+#canvas-flow .canvas-flow-guide{stroke-dasharray:4 5;opacity:.36}
+#canvas-flow .canvas-flow-live{stroke-width:2.5;stroke-dasharray:1 1}
+#canvas-flow circle{fill:var(--blue);stroke:var(--paper);stroke-width:1.5}
+@media(max-width:680px){.stage[data-canvas-processing=true]{min-height:680px;height:auto}.network[data-processing-layout=true]{grid-template-columns:1fr;grid-template-rows:minmax(215px,1fr) minmax(265px,1fr);min-height:480px}.network .network-processing{border-inline-start:0}.network-processing .process-scene-body{padding:5px 8px}}
+@media(prefers-reduced-motion:reduce){#canvas-flow circle{display:none}}
+@media print{#canvas-flow,.network-processing{display:none!important}.network[data-processing-layout=true]{display:block}.network[data-processing-layout=true] #network-plot{position:absolute;inset:0}}
 </style>
 </head>
 <body>
@@ -608,6 +631,8 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
       </div>
       <div id="network" class="network">
         <div id="network-plot"></div>
+        <section class="process-deck network-processing" id="network-processing" aria-label="Device processing" hidden></section>
+        <svg id="canvas-flow" aria-hidden="true" hidden><path class="canvas-flow-guide"/><path class="canvas-flow-live" pathLength="1"/><circle r="4"/></svg>
         <div class="focus-callout" id="focus-callout" aria-hidden="true" hidden><span data-icon="globe"></span><span id="focus-url" dir="ltr"></span><span id="focus-done" data-icon="check" hidden></span></div>
       </div>
       <div id="sequence" class="sequence" hidden></div>
@@ -2246,7 +2271,18 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     }
     return {index:e.baseIndex,elapsed:w?Math.min(elapsed,w.start-f.start-.001):elapsed};
   }
-  const api={buildPlan,ipv4Lookup,switchDecision,snapshotAt,translatePosition,COMMIT,commitAt,committed,row};
+  function basicMacCue(plan,index,elapsed) {
+    const frame=plan.basic[index];
+    if(!frame)return null;
+    const mark=plan.marks.basic.find(([time,e])=>time>=frame.start&&time<frame.start+frame.duration&&e.table==='mac');
+    if(!mark)return null;
+    const [at,event]=mark, start=Math.max(frame.start,...[...frame.carry,...frame.flights].map(f=>f.start+f.travel));
+    const time=frame.start+elapsed;
+    if(time<start||at<=start)return null;
+    const presentation=(at-start)/COMMIT;
+    return {event:{...event,presentation},elapsed:Math.min(presentation,time-start),committed:time>=at};
+  }
+  const api={buildPlan,ipv4Lookup,switchDecision,snapshotAt,translatePosition,basicMacCue,COMMIT,commitAt,committed,row};
   if(typeof module==='object'&&module.exports)module.exports=api;else root.ExplorerProcessing=api;
 })(globalThis);
 </script>
@@ -2303,7 +2339,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
         if(d.learn){
           // Keep the composite key as the row ID; columns show the VLAN and MAC separately.
           const next=[d.sourceKey,...d.learn.slice(1)];
-          b.change('mac',d.sourceKey,next,{interface:d.port,fields:fields.slice(0,1),key:d.sourceKey,context:[`VLAN ${d.vlan}`,d.port]});
+          b.change('mac',d.sourceKey,next,{interface:d.port,fields:fields.slice(0,1),key:d.sourceKey,context:[`VLAN ${d.vlan}`,d.port],traceEntry:!b.entries(sw,'mac')[d.sourceKey],duration:!b.entries(sw,'mac')[d.sourceKey]?2350:1550});
         }
         b.add('field-extract',{interface:d.port,fields:fields.slice(1),table:d.kind==='known-unicast'||d.kind==='unknown-unicast'?'mac':'ports',key:d.targetKey,result:d.kind});
         if(d.kind==='known-unicast'||d.kind==='unknown-unicast')b.hit('mac',d.targetKey,{interface:d.port,fields:fields.slice(1)});
@@ -3690,7 +3726,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     session:['工作階段','Session'],ipv6:['IPv6','IPv6'],spi:['SPI','SPI'],prepared:['待送出','Prepared'], 'branch-frame':['訊框','Frame'], 'path-cost':['候選路徑成本','Path costs'],
     'kind-path-compare':['比較候選路徑','Compare paths'], 'status-reserved*':['保留＊','Reserved*'],
     'status-buffered':['在緩衝區','Buffered'],'status-filled':['缺口已補齊','Gap filled'],'status-delivered':['已交付','Delivered'],
-    trigger:['觸發','Trigger'],'cache-slot':['待寫入快取','Cache slot'],'pending-send':['待送出','Ready to send'],
+    trigger:['觸發','Trigger'],'pendingEntry':['待寫入表項','Pending entry'],'cache-slot':['待寫入快取','Cache slot'],'pending-send':['待送出','Ready to send'],
     'result-tcp-active-open':['主動開啟，送出 SYN','Active open: send SYN'],'result-tcp-local-close':['本端關閉送出方向','Local send side closes'],
     'result-tcp-time-wait':['等候 2MSL；本課未模擬到期','TIME-WAIT; 2MSL expiry is not simulated'],
     'result-tls-flight-abridged':['省略部分伺服器交握；並未解密','Server handshake flight abridged; ciphertext not decoded'],
@@ -4936,9 +4972,10 @@ globalThis.ExplorerSimplified = {
   function entryTrace(e,fields,t){
     // Keep one real landing cell at the same coordinates before and after commit. The
     // pending slot has no data-row identity and does not expose the stored cells.
-    const cells=e.change.after;
+    const cells=values(e.table,e.change.after);
     const value=cells[1], width=Math.max(66,value.length*7+12);
-    return `<div class="process-entry-trace">${fields}<div class="process-entry-gap"></div><section class="process-query" aria-label="${esc(tableName(t,e.table))}"><strong>${esc(tableName(t,e.table))}</strong><div class="process-table-scroll" tabindex="0" aria-label="${esc(tableName(t,e.table))}"><table><thead><tr>${heads[e.table].map(k=>`<th scope="col">${esc(label(t,k))}</th>`).join('')}</tr></thead><tbody><tr data-entry-slot="pending">${cells.map((x,i)=>`<td dir="auto"${i===1?' data-entry-target':''}><bdi class="process-entry-stored">${esc(x)}</bdi>${i===0?`<span class="process-entry-pending">${esc(label(t,'cache-slot'))}</span>`:''}</td>`).join('')}</tr></tbody></table></div></section><svg class="process-entry-ink" aria-hidden="true"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/><g class="process-entry-token" transform="translate(0 0)"><rect x="${-width/2}" y="-8" width="${width}" height="16" rx="4"/><text text-anchor="middle" y="4">${esc(value)}</text></g></svg></div>`;
+    const previous=(e.candidates??[]).filter(r=>r.id!==e.change.key).map((r,i,a)=>row(e.table,r,t,i,a.length)).join('');
+    return `<div class="process-entry-trace">${fields}<div class="process-entry-gap"></div><section class="process-query" aria-label="${esc(tableName(t,e.table))}"><strong>${esc(tableName(t,e.table))}</strong><div class="process-table-scroll" tabindex="0" aria-label="${esc(tableName(t,e.table))}"><table><thead><tr>${heads[e.table].map(k=>`<th scope="col">${esc(label(t,k))}</th>`).join('')}</tr></thead><tbody>${previous}<tr data-entry-slot="pending">${cells.map((x,i)=>`<td dir="auto"${i===1?' data-entry-target':''}><bdi class="process-entry-stored">${esc(x)}</bdi>${i===0?`<span class="process-entry-pending">${esc(label(t,'pendingEntry'))}</span>`:''}</td>`).join('')}</tr></tbody></table></div></section><svg class="process-entry-ink" aria-hidden="true"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/><g class="process-entry-token" transform="translate(0 0)"><rect x="${-width/2}" y="-8" width="${width}" height="16" rx="4"/><text text-anchor="middle" y="4">${esc(value)}</text></g></svg></div>`;
   }
   function visual(e,shown,language){
     const {t,field,actor}=language, candidates=e.candidates??[];
@@ -5054,7 +5091,11 @@ globalThis.ExplorerSimplified = {
     const {t,actor}=locale, tables=state[device]??{};
     return `<h3>${esc(actor(device))}</h3>${Object.entries(tables).map(([name,entries])=>`<section class="process-query"><strong>${esc(tableName(t,name))}</strong>${table(name,Object.entries(entries).map(([id,cells])=>({id,cells,status:'context'})),t)}</section>`).join('')}`;
   }
-  root.ExplorerProcessingView={mount,paint,stateView,label};
+  function macView(state,device,locale){
+    const {t,actor}=locale, entries=state[device]?.mac??{};
+    return `<div class="canvas-cam"><h3>${esc(actor(device))} · ${esc(tableName(t,'mac'))}</h3><section class="process-query">${table('mac',Object.entries(entries).map(([id,cells])=>({id,cells,status:'context'})),t)}</section></div>`;
+  }
+  root.ExplorerProcessingView={mount,paint,stateView,macView,label,renderScene:visual};
 })(globalThis);
 </script>
 <script>
@@ -5065,7 +5106,7 @@ globalThis.ExplorerSimplified = {
   const {lessons,byId,speeds,search,stepFrame,decode,demoLinkState}=globalThis.ExplorerCore;
   const {buildTimeline,readClock,delivery,flightMotion,beatMotion,cameraCue,ease,spring,shot}=globalThis.ExplorerPlayback;
   const {network,networkLayout,networkFlight,sequence,esc,clock,icon}=globalThis.ExplorerViews;
-  const {buildPlan,snapshotAt,translatePosition,commitAt,committed}=globalThis.ExplorerProcessing;
+  const {buildPlan,snapshotAt,translatePosition,basicMacCue,commitAt,committed}=globalThis.ExplorerProcessing;
   const processingView=globalThis.ExplorerProcessingView;
   const lang=globalThis.ExplorerLanguage;
   const store={get(key,fallback){try{return JSON.parse(localStorage.getItem(`ntt-explorer.${key}`))??fallback;}catch{return fallback;}},set(key,val){try{localStorage.setItem(`ntt-explorer.${key}`,JSON.stringify(val));}catch{ /* Portable file mode remains usable without persistence. */ }}};
@@ -5076,7 +5117,7 @@ globalThis.ExplorerSimplified = {
   const st={lesson:lessons[0],filter:'all',lang:lang.locales.some(l=>l[0]===initialLang)?initialLang:'tw',theme:store.get('theme','light')==='dark'?'dark':'light',
     opened:true,catalog:!narrow.matches,diagram:false,mode:'network',manual:false,paused:false,elapsed:0,startedAt:null,end:null,
     ev:-1,scope:null,runStart:0,timer:0,raf:0,stage:-1,active:-1,shown:-1,speed:speeds.indexOf(1),inspect:-1,layer:0,field:-1,fullscreenFallback:false,
-    followFocus:store.get('followFocus',true)!==false,depth:'basic',wantedDepth:'basic',
+    followFocus:store.get('followFocus',true)!==false,depth:'deep',wantedDepth:'deep',
     progress:saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{},searchIndex:0,results:[],frame:null
   };
   const t=k=>lang.t(k,st.lang);
@@ -5145,6 +5186,14 @@ globalThis.ExplorerSimplified = {
     $('process-toolbar').hidden=!support||st.inspect>=0;
     $('open-device-state').hidden=!Object.keys(plan?.initial??{}).length;
     $('process-deck').hidden=!deep||st.inspect>=0;
+    const canvasMode=st.mode==='network'&&st.inspect<0&&(deep||!!globalThis.ExplorerBridges[st.lesson.id]);
+    const canvasPanel=$('network-processing'), processBody=$('process-body'), processHolder=canvasMode?canvasPanel:$('process-deck');
+    if(processBody.parentElement!==processHolder)processHolder.append(processBody);
+    canvasPanel.hidden=!canvasMode;canvasPanel.setAttribute('aria-label',t('proc-logical'));
+    $('network').dataset.processingLayout=String(canvasMode);
+    $('stage').dataset.canvasProcessing=String(canvasMode);
+    $('process-deck').dataset.canvas=String(canvasMode);
+    if(!canvasMode)$('canvas-flow').hidden=true;
     $('depth-basic').setAttribute('aria-pressed',String(!deep));
     $('depth-deep').setAttribute('aria-pressed',String(deep));
     const single=$('controls').querySelector('[data-action=single]');
@@ -5301,10 +5350,11 @@ globalThis.ExplorerSimplified = {
   function renderNetwork(){
     const el=$('network');
     if(el.hidden||!el.clientWidth||!el.clientHeight)return;
-    const key=`${st.lesson.id}/${st.lang}/${el.clientWidth}/${el.clientHeight}`;
+    const canvas=$('network-plot'), width=canvas.clientWidth||el.clientWidth, height=canvas.clientHeight||el.clientHeight;
+    const key=`${st.lesson.id}/${st.lang}/${width}/${height}`;
     if(net?.key!==key){
-      const layout=networkLayout(st.lesson,el.clientWidth,el.clientHeight);
-      const canvas=$('network-plot');canvas.innerHTML=network(st.lesson,layout,txt,t,Object.keys(plan.initial));
+      const layout=networkLayout(st.lesson,width,height);
+      canvas.innerHTML=network(st.lesson,layout,txt,t,Object.keys(plan.initial));
       const world=canvas.querySelector('.network-world');
       net={key,layout,world,links:world.querySelector('.topology-links'),tracks:world.querySelector('.network-tracks'),results:world.querySelector('.network-results'),
         tokens:world.querySelector('.network-tokens'),nodes:q('[data-node]',world),demoLinks:q('[data-demo-link]',world),demoStep:-2,flights:new Map(),cueKey:'',active:-2,
@@ -5430,7 +5480,23 @@ globalThis.ExplorerSimplified = {
   const globalTime=()=>currentEvent()?currentEvent().start+clockNow():-1;
   const waitingToSend=(frame,elapsed)=>frame?.packet>=0&&st.startedAt===null&&!st.paused&&!st.end&&elapsed===0;
 
+  function paintBasicMac(frame,elapsed){
+    const bridge=globalThis.ExplorerBridges[st.lesson.id];
+    if(!bridge||$('network-processing').hidden)return null;
+    const active=basicMacCue(plan,st.ev,elapsed), body=$('process-body');
+    if(active){
+      const e=active.event, key=`basic-mac/${st.lesson.id}/${st.lang}/${e.id}`;
+      if(sceneKey!==key){processScene?.dispose?.();sceneKey=key;processScene=processingView.mount(body,e,frame.shown,procLocale);}
+      processingView.paint(processScene,e,active.elapsed,reduced.matches,procLocale,active.committed);
+      return active;
+    }
+    const state=snapshotAt(plan,'basic',(frame?.start??-1)+elapsed);
+    const key=`basic-cam/${st.lesson.id}/${st.lang}/${JSON.stringify(state[bridge.switch]?.mac??{})}`;
+    if(sceneKey!==key){processScene?.dispose?.();processScene=null;sceneKey=key;body.innerHTML=processingView.macView(state,bridge.switch,procLocale);}
+    return null;
+  }
   function paintProcessing(frame,elapsed){
+    if(st.depth==='basic'&&!$('network-processing').hidden)return paintBasicMac(frame,elapsed);
     if(st.depth!=='deep'||$('process-deck').hidden){
       processScene?.dispose?.();processScene=null;sceneKey='';return;
     }
@@ -5454,6 +5520,29 @@ globalThis.ExplorerSimplified = {
       const title=$('process-body').querySelector('.process-idle strong'), message=t(waitingToSend(frame,elapsed)?'proc-pending-send':'proc-flight');
       if(title.textContent!==message)title.textContent=message;
     }
+    return s?{event:s,elapsed,committed:committed(frame,elapsed)}:null;
+  }
+  // Logical device-to-processing signal, not another wire packet.
+  function paintCanvasFlow(beat){
+    const svg=$('canvas-flow'), panel=$('network-processing');
+    if(!beat||!net||panel.hidden||st.mode!=='network'){svg.hidden=true;return;}
+    const e=beat.event, node=net.nodes.find(n=>n.dataset.node===e.device);
+    const body=$('process-body'), target=body.querySelector('.process-field bdi')??body.querySelector('.process-key,.process-query strong,.process-stack,.process-window')??body.querySelector('.process-scene-title');
+    const hw=node?.querySelector('.hardware');
+    if(!hw||!target){svg.hidden=true;return;}
+    const bounds=$('network').getBoundingClientRect(), a=hw.getBoundingClientRect(), b=target.getBoundingClientRect(), pane=panel.getBoundingClientRect();
+    const center=(r)=>[r.left+r.width/2-bounds.left,r.top+r.height/2-bounds.top];
+    const [ax,ay]=center(a), [bx,by]=center(b);
+    if(!bounds.width||!bounds.height||b.bottom<pane.top||b.top>pane.bottom){svg.hidden=true;return;}
+    svg.hidden=false;svg.setAttribute('viewBox',`0 0 ${bounds.width} ${bounds.height}`);
+    const dx=bx-ax,dy=by-ay;
+    const d=Math.abs(dx)>Math.abs(dy)?`M${ax} ${ay} C${ax+dx*.55} ${ay} ${bx-dx*.35} ${by} ${bx} ${by}`:`M${ax} ${ay} C${ax} ${ay+dy*.55} ${bx} ${by-dy*.35} ${bx} ${by}`;
+    const guide=svg.querySelector('.canvas-flow-guide'), live=svg.querySelector('.canvas-flow-live'), dot=svg.querySelector('circle');
+    if(live.getAttribute('d')!==d){guide.setAttribute('d',d);live.setAttribute('d',d);}
+    const progress=reduced.matches?1:ease(beat.elapsed,0,Math.max(100,e.presentation*.38));
+    live.style.strokeDashoffset=String(1-progress);
+    const point=live.getPointAtLength(live.getTotalLength()*progress);
+    dot.setAttribute('cx',point.x);dot.setAttribute('cy',point.y);dot.style.opacity=progress>=1?'0':'1';
   }
   function setDepth(depth){
     if(st.depth===depth||plan.deep===plan.basic)return;
@@ -5780,7 +5869,7 @@ globalThis.ExplorerSimplified = {
     if(st.inspect>=0)return;
     const frame=currentEvent();
     paintDecision(frame,elapsed);
-    paintProcessing(frame,elapsed);
+    const canvasBeat=paintProcessing(frame,elapsed);
     const caption=$('stage-caption'), motion=beatMotion(elapsed,eventLimit(frame));
     caption.style.setProperty('--beat-progress',reduced.matches?(st.end?'1':'0'):motion.progress.toFixed(4));
     caption.style.setProperty('--beat-settle',!frame||reduced.matches||(!st.paused&&st.startedAt===null)?'1':motion.settle.toFixed(3));
@@ -5788,6 +5877,7 @@ globalThis.ExplorerSimplified = {
       const cue=frame?.processing?null:shot(st.lesson,frame,elapsed,{manual:st.manual,complete:st.end==='complete'});
       if(cue)paintFilm(frame,elapsed,cue);else paintFocus(frame,elapsed);
       paintProcessTopology(frame,elapsed);
+      paintCanvasFlow(canvasBeat);
       const stage=$('stage');
       stage.dataset.still=String(st.paused||st.inspect>=0||!!st.end);
       for(const b of net.flights.values())paintFlight(b,elapsed,frame,net.layout,cue);
