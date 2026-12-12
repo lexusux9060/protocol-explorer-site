@@ -443,6 +443,31 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 .process-deck .process-scene[data-committed=true] tr[data-match=selected]{background:var(--proc-weak);color:var(--ink);font-weight:740}
 .process-deck .process-scene[data-committed=true] tr[data-match=selected] .process-match-badge{color:var(--blue);opacity:1}
 .process-deck .process-scene[data-committed=false] tr[data-match=selected] .process-match-badge{visibility:hidden}
+[data-process-table=bgp-demo-in] table{width:100%;white-space:normal}
+[data-process-table=bgp-demo-in] :is(th,td){padding-inline:3px;overflow-wrap:normal}
+[data-process-table=bgp-demo-in] :is(th,td):is(:nth-child(2),:nth-child(3),:nth-child(5)){white-space:nowrap}
+[data-process-table=bgp-demo-in] [data-match=other-path] .process-match-badge{color:var(--muted)}
+[data-process-table=bgp-demo-in] .process-match-badge{display:flex;gap:2px}
+@media(max-width:400px){[data-process-table=bgp-demo-in] table{font-size:10px}.spf-beat svg{max-block-size:126px}}
+.spf-beat svg{display:block;inline-size:min(100%,320px);max-block-size:160px;margin-inline:auto}
+.spf-beat svg line{stroke-width:2;vector-effect:non-scaling-stroke}
+.spf-beat svg text{text-anchor:middle;fill:var(--ink);font:720 12px var(--mono)}
+.spf-beat .spf-base{stroke:var(--border)}.spf-beat .spf-down{stroke:var(--proc-miss);stroke-dasharray:3 6}
+.spf-beat .spf-tree-edge{stroke:var(--green);stroke-width:3}
+.spf-beat .spf-candidate-edge{stroke:var(--blue);stroke-dasharray:4 4}
+.spf-beat .spf-relax-edge{stroke:var(--blue);stroke-width:4;opacity:var(--draw)}
+.spf-beat .spf-pulse{display:none}
+@media(prefers-reduced-motion:no-preference){.spf-beat .spf-pulse{display:block;fill:var(--blue);stroke:var(--paper);transform:translate(calc(var(--dx) * var(--draw)),calc(var(--dy) * var(--draw)));opacity:calc(4 * var(--draw) * (1 - var(--draw)))}}
+.spf-beat circle{fill:var(--surface);stroke:var(--border);stroke-width:2}
+.spf-beat [data-spf-status=settled] circle{stroke:var(--green)}.spf-beat [data-spf-status=candidate] circle{stroke:var(--blue)}
+.spf-beat [data-spf-focus=true] circle{fill:var(--proc-weak);transform:scale(calc(1 + .22 * var(--intro)))}
+.spf-beat .spf-edge-cost,.spf-beat .spf-node-cost{fill:var(--muted);paint-order:stroke;stroke:var(--paper);stroke-width:4}
+.spf-beat ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;font-size:11px}
+.spf-beat li{display:flex;flex-wrap:wrap;gap:4px;padding:3px 5px;border:1px solid var(--border);border-radius:4px}
+.spf-beat li[data-current]{border-color:var(--green);background:var(--proc-weak)}
+.spf-beat li span{color:var(--muted)}.spf-math{display:flex;flex-wrap:wrap;gap:4px;margin-block-start:4px;font-size:11px}
+.spf-math code{padding:2px 4px;border:1px solid var(--border);opacity:calc(.42 + .58 * var(--draw))}
+@media(prefers-reduced-motion:reduce){.spf-beat [data-spf-focus=true] circle{transform:none}}
 .process-empty{border:1px dashed var(--border);padding:5px 8px;color:var(--muted);font-style:italic}
 .process-transition{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;font-size:11px}
 .process-value{min-inline-size:0;overflow-wrap:anywhere;border-radius:4px;padding:3px 6px;border:1px solid var(--border);background:var(--surface)}
@@ -840,7 +865,7 @@ RTMP 交握|Handshake|C0/C1、S0/S1/S2 與 C2 建立 RTMP 會話的起點。|C0/
 轉送宣告|Propagate the route|當政策允許時，eBGP 路由器公告所選路由並加入自身 ASN。|If policy allows, an eBGP router advertises its selected route and adds its ASN to the path.
 沿路由送出資料|Follow the route|轉送設備依最長前綴比對及已安裝的下一跳處理資料封包。|Forwarders use longest prefix match and installed next hops for data packets.
 撤回路由|Withdraw the prefix|當前綴不可達或政策變更，UPDATE 可撤回舊公告。|An UPDATE can withdraw a prefix that is no longer reachable or permitted by policy.
-回顧起源驗證|Review route origin validation|回顧匯入政策：RPKI 核對來源 AS 是否獲授權，不驗證整條 AS_PATH。本步不送封包。|Review import policy: RPKI checks authorization of the origin AS, not the complete AS_PATH. This step sends no packet.`);
+起源驗證與多路徑選路|Origin validation and multi-path selection|RPKI 核對來源 AS，並不驗證整條 AS_PATH。深入處理另用一組教學候選路徑演示選路及撤回後的重選，不是前面封包的解析結果。|RPKI checks the origin AS, not the entire AS_PATH. Deep Dive adds a separate modeled case for path selection and reselection after withdrawal, not a dissection of earlier packets.`);
 
   add('ipv6','base','IPv6','位址設定與鄰居探索|Addressing and Neighbor Discovery','3','—','ICMPv6 · IPv6','RFC 8200, 4861, 4862','本課示範 SLAAC：主機先取得鏈路本機位址，再由路由器通告學習前綴，最後用鄰居探索解析鏈路位址。|This lesson uses SLAAC: the host establishes a link-local address, learns a prefix from a router advertisement and uses Neighbor Discovery for link addresses.',`
 建立鏈路本機位址|Link-local address|主機建立 fe80::/10 位址並執行重複位址檢測。|The host creates a link-local address and runs Duplicate Address Detection.
@@ -2637,10 +2662,36 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     });
     const prefix='203.0.113.4/32';
     const spf=(failed,n)=>{
+      // Point-to-point teaching graph. Cost is outgoing; the sample is symmetric.
+      const nodes=['R1','R2','R3','R4'];
+      const links=[['R1','R2',10,!failed],['R2','R4',10,true],['R1','R3',20,true],['R3','R4',20,true]];
+      const known=new Map([['R1',{cost:0,via:null}]]), done=new Set();
+      while(true){
+        const candidate=[...known].filter(([id])=>!done.has(id)).sort((a,c)=>a[1].cost-c[1].cost||a[0].localeCompare(c[0]))[0];
+        if(!candidate)break;
+        const [id]=candidate, before=[...known.keys()];
+        done.add(id);
+        const relax=[];
+        for(const [a,c,cost,up] of links){
+          const to=a===id?c:c===id?a:null;
+          if(!up||!to||done.has(to))continue;
+          const value=known.get(id).cost+cost, prior=known.get(to)?.cost;
+          if(value<(prior??Infinity)){
+            known.set(to,{cost:value,via:id});
+            relax.push({from:id,to,cost,value,prior});
+          }
+        }
+        const tree=nodes.map(name=>({name,...known.get(name),status:done.has(name)?'settled':known.has(name)?'candidate':'unseen',fresh:!before.includes(name)}));
+        b.add('spf-expand',{wide:true,spfTree:{tree,links,focus:id,relax},duration:1820});
+      }
+      const walk=['R4'];
+      while(known.get(walk[0])?.via)walk.unshift(known.get(walk[0]).via);
+      ensure(walk[0]==='R1'&&walk.length===3,'OSPF demo tree to destination');
       // Costs belong to the lesson's graph, not to the redacted wire LSA body.
       const paths=[{hop:'R2',costs:[10,10],up:!failed},{hop:'R3',costs:[20,20],up:true}];
-      const best=paths.filter(p=>p.up).reduce((a,c)=>!a||c.costs[0]+c.costs[1]<a.costs[0]+a.costs[1]?c:a,null);
-      const networkPath=['r1',best.hop.toLowerCase(),'r4'];
+      const best=paths.find(p=>p.hop===walk[1]&&p.up);
+      ensure(best&&known.get('R4').cost===best.costs.reduce((sum,cost)=>sum+cost,0),'OSPF RIB uses computed distance');
+      const networkPath=walk.map(id=>id.toLowerCase());
       b.add('path-compare',{table:'spf',key:'R1',networkPath,result:'lowest-cost',branches:paths.map(p=>({title:p.hop,nodes:[p.hop,'R4'],costs:p.costs,tone:p===best?'data':'neutral',result:!p.up?'down':p===best?'selected':'higher-cost'}))});
       for(const p of paths)b.change('spf',p.hop,[p.hop,...p.costs.map(String),p.up?String(p.costs[0]+p.costs[1]):'down'],{duration:990});
       b.add('best-match',{table:'spf',key:'R1 → R4',candidates:b.rowList('r1','spf',best.hop).map(r=>r.cells[3]==='down'?{...r,status:'miss'}:r),selected:best.hop,result:'lowest-cost'});
@@ -2712,6 +2763,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
   };
   lesson.bgp=b=>{
     b.table('isp','bgp-in');b.table('isp','bgp-local');b.table('isp','wire-context');
+    b.table('isp','bgp-demo-in');b.table('isp','bgp-demo-local');
     b.episode(after(8),'isp',8,()=>{
       const fields=b.fields(8,'BGP',['NLRI','AS_PATH','NEXT_HOP']);const [prefix,path,next]=fields.map(f=>f.value);
       b.add('field-extract',{table:'bgp-in',fields,key:prefix});
@@ -2726,6 +2778,34 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('field-extract',{table:'bgp-in',key:f.value,fields:[f]});
       b.change('bgp-in',f.value,null,{operation:'withdraw',kind:'table-delete'});
       b.change('bgp-local',f.value,null,{operation:'withdraw',kind:'table-delete',result:'no-other-path'});
+    });
+    // Independent control-plane fixture: not a claim about the preceding packet trace.
+    // All contenders use reachable next hops, weight 0, and are not locally originated.
+    const prefix='198.51.100.0/24';
+    const paths=[
+      ['Peer A',prefix,200,'64510 64520 64530','192.0.2.11'],
+      ['Peer B',prefix,100,'64530','192.0.2.12'],
+      ['Peer C',prefix,200,'64540 64530','192.0.2.13']
+    ];
+    b.episode(read(7),'isp',null,()=>{
+      b.add('action-select',{table:'bgp-demo-in',result:'bgp-demo-assumptions',duration:1800});
+      for(const path of paths)b.change('bgp-demo-in',path[0],path,{key:path[0],result:'bgp-demo-received'});
+      const choose=(result)=>{
+        const active=Object.values(b.current('bgp-demo-in')), pref=Math.max(...active.map(p=>p[2]));
+        const finalists=active.filter(p=>p[2]===pref);
+        const length=p=>p[3].split(' ').length, min=Math.min(...finalists.map(length));
+        const winners=finalists.filter(p=>length(p)===min);
+        ensure(winners.length===1,'BGP fixture must resolve without a later tiebreak');
+        const winner=winners[0];
+        b.add('table-lookup',{table:'bgp-demo-in',key:'LOCAL_PREF',candidates:active.map(p=>row(p[0],p,p[2]===pref?'match':'miss')),result:'bgp-higher-pref',duration:2000});
+        if(finalists.length>1)b.add('table-lookup',{table:'bgp-demo-in',key:'AS_PATH',candidates:finalists.map(p=>row(p[0],p,p===winner?'match':'miss')),result:'bgp-shorter-path',duration:2000});
+        b.add('best-match',{table:'bgp-demo-in',key:prefix,candidates:active.map(p=>row(p[0],p,p===winner?'selected':'other-path')),selected:winner[0],result,duration:1750});
+        b.change('bgp-demo-local',prefix,[prefix,winner[0],winner[4]],{operation:'install',result:'control-only',duration:1500});
+        return winner;
+      };
+      const winner=choose('bgp-demo-selected');
+      b.change('bgp-demo-in',winner[0],null,{operation:'withdraw',result:'bgp-demo-withdraw'});
+      choose('bgp-demo-reselected');
     });
   };
   lesson.omp=b=>{
@@ -3693,6 +3773,19 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     ipv4:['IPv4','IPv4'],prefix:['前綴','Prefix'],nextHop:['下一跳','Next hop'],dstMac:['目的 MAC','Destination MAC'],srcMac:['來源 MAC','Source MAC'],
     time:['時間','Time'],packet:['封包','Packet'],inside:['內部','Inside'],outside:['外部','Outside'],peer:['對端','Peer'],action:['動作','Action'],
     protocol:['協定','Protocol'],cost1:['第一跳成本','First-hop cost'],cost2:['第二跳成本','Second-hop cost'],cost:['累積成本','Total cost'],
+    'kind-spf-expand':['建立 SPF Tree','Grow the SPF tree'],
+    'spf-candidate':['候選','Candidate'],'spf-settled':['已入樹','In tree'],'spf-unseen':['尚未發現','Undiscovered'],
+    'spf-parent':['父節點','Parent'],'spf-relax':['更新候選距離','Update candidate distance'],
+    'table-bgp-demo-in':['Adj-RIB-In・教學案例','Adj-RIB-In · teaching case'],
+    'table-bgp-demo-local':['Loc-RIB・教學案例','Loc-RIB · teaching case'],
+    'result-bgp-demo-assumptions':['獨立教學案例 · 下一跳皆可達、Weight 皆 0、皆非本地起源','Separate teaching case · reachable next hops, equal weight 0, no local origin'],
+    'result-bgp-demo-received':['加入同前綴候選','Add a candidate for this prefix'],
+    'result-bgp-higher-pref':['較高 LOCAL_PREF 優先','Higher LOCAL_PREF wins'],
+    'result-bgp-shorter-path':['LOCAL_PREF 相同，再比 AS_PATH 長度','Equal LOCAL_PREF: prefer shorter AS_PATH'],
+    'status-other-path':['未選','Not best'],
+    'result-bgp-demo-selected':['選出最佳路徑','Best path selected'],
+    'result-bgp-demo-withdraw':['只撤回此對端的候選','Withdraw this peer’s candidate only'],
+    'result-bgp-demo-reselected':['以剩餘候選重選','Reselect from the remaining candidates'],
     rd:['通報距離','Reported distance'],rootId:['根橋 ID','Root ID'],bridgeId:['橋接器 ID','Bridge ID'],asPath:['AS_PATH','AS_PATH'],details:['資料','Data'],
     'kind-ingress-receive':['接收訊框','Ingress receive'],'kind-header-parse':['解析標頭','Parse header'],'kind-field-extract':['擷取欄位副本','Copy field value'],
     'kind-table-lookup':['查表／比對','Table lookup'],'kind-lookup-miss':['查無表項','Lookup miss'],'kind-best-match':['選出匹配項','Select best match'],
@@ -4937,14 +5030,14 @@ globalThis.ExplorerSimplified = {
     snoop:['key','port','status'],'router-ports':['port','status'],neighbors:['peer','status','time'],lsdb:['key','entryType','status'],
     spf:['nextHop','cost1','cost2','cost'],'eigrp-topology':['peer','prefix','rd','cost'],dual:['prefix','status'],
     'stp-bpdu':['port','rootId','cost','bridgeId'],'stp-port':['port','entryType','status'],'bgp-in':['prefix','asPath','nextHop'],
-    'bgp-local':['prefix','asPath','nextHop'],tloc:['key','peer','protocol'],bfd:['key','status'],omp:['prefix','nextHop','status'],
+    'bgp-local':['prefix','asPath','nextHop'],'bgp-demo-in':['peer','LOCAL_PREF','asPath','nextHop'],'bgp-demo-local':['prefix','peer','nextHop'],tloc:['key','peer','protocol'],bfd:['key','status'],omp:['prefix','nextHop','status'],
     'stage-state':['key','status'],'wire-context':['key','details'],'ipv6-address':['ipv6','status'],'ipv6-router':['ipv6','time','prefix'],
     'ipv6-neighbor':['ipv6','mac','status'],'ntp-sample':['key','time'],'dnssec-chain':['key','status'],sad:['spi','protocol','status'],
     'virtual-request':['key','details']};
   const label=(t,key)=>{const value=t('proc-'+key);return value===`proc-${key}`?key:value;};
   const tableName=(t,id)=>label(t,'table-'+id);
   const status=(t,v)=>label(t,'status-'+v).replace(/^status-/, '');
-  const values=(name,cells)=>name==='mac'?[cells[0].split('/')[0],...cells.slice(1)]:cells;
+  const values=(name,cells)=>name==='mac'?[cells[0].split('/')[0],...cells.slice(1)]:name==='bgp-demo-in'?[cells[0],...cells.slice(2)]:cells;
   const cell=(v,t)=>esc(typeof v==='string'&&['forwarding','blocking','resolved','missing','received','out-of-order','bound','member','expired','pending','allocated','available*','offered*','reserved*','prelearned','down'].includes(v)?status(t,v):v);
   const row=(name,d,t,i,n)=>{
     const symbol=['selected','match'].includes(d.status)?icon('check'):d.status==='context'?'':icon('x');
@@ -4952,7 +5045,7 @@ globalThis.ExplorerSimplified = {
   };
   function table(name,items,t){
     if(!items.length)return `<div class="process-empty" data-empty-table>${esc(label(t,'empty'))}</div>`;
-    const size=Math.max(...items.map(r=>r.cells.length)), columns=heads[name]??[];
+    const size=Math.max(...items.map(r=>values(name,r.cells).length)), columns=heads[name]??[];
     return `<div class="process-table-scroll" tabindex="0" aria-label="${esc(tableName(t,name))}"><table><thead><tr><th scope="col">${esc(label(t,'status'))}</th>${Array.from({length:size},(_,i)=>`<th scope="col">${esc(label(t,columns[i]??'details'))}</th>`).join('')}</tr></thead><tbody>${items.map((r,i)=>row(name,r,t,i,items.length)).join('')}</tbody></table></div>`;
   }
   const sampleRef=(e,shown,t)=>{
@@ -5018,6 +5111,27 @@ globalThis.ExplorerSimplified = {
     const ink=traces.map((r,i)=>`<g data-entry-track="${i}" data-trace-source="${r.source}" data-trace-index="${r.index}" data-trace-cell="${r.cell}"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/>${signalToken(r.value,i)}</g>`).join('');
     return `<div class="process-entry-trace">${fields}${context}<div class="process-entry-gap"></div><section class="process-query" aria-label="${esc(tableName(t,e.table))}"><strong>${esc(tableName(t,e.table))}</strong><div class="process-table-scroll" tabindex="0" aria-label="${esc(tableName(t,e.table))}"><table><thead><tr>${cells.map((_,i)=>`<th scope="col">${esc(label(t,heads[e.table]?.[i]??'details'))}</th>`).join('')}</tr></thead><tbody><tr data-entry-slot="pending">${cells.map((x,i)=>`<td dir="auto"${traces.some(r=>r.cell===i)?` data-entry-target="${i}"`:''}><bdi class="process-entry-stored">${esc(x)}</bdi>${i===0?`<span class="process-entry-pending">${esc(label(t,'pendingEntry'))}</span>`:''}</td>`).join('')}</tr>${previous}</tbody></table></div></section><svg class="process-entry-ink" aria-hidden="true">${ink}</svg></div>`;
   }
+  function renderSpfTree(model,t){
+    const {tree,links,focus,relax}=model, pos={R1:[35,75],R2:[151,27],R3:[151,123],R4:[265,75]};
+    const edge=(a,b)=>[...pos[a],...pos[b]];
+    const line=(a,b,cls)=>{const [x1,y1,x2,y2]=edge(a,b);return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${cls}"/>`;};
+    const rails=links.map(([a,b,cost,up])=>{
+      const [x1,y1,x2,y2]=edge(a,b);
+      return line(a,b,up?'spf-base':'spf-base spf-down')+`<text x="${(x1+x2)/2}" y="${(y1+y2)/2-5}" class="spf-edge-cost">${up?cost:'×'}</text>`;
+    }).join('');
+    const parents=tree.filter(v=>v.via).map(v=>line(v.via,v.name,v.status==='settled'?'spf-tree-edge':'spf-candidate-edge')).join('');
+    const deltas=relax.map(v=>{
+      const [x1,y1,x2,y2]=edge(v.from,v.to);
+      return line(v.from,v.to,'spf-relax-edge')+`<circle class="spf-pulse" r="5" cx="${x1}" cy="${y1}" style="--dx:${x2-x1}px;--dy:${y2-y1}px"/>`;
+    }).join('');
+    const dots=tree.map(v=>{
+      const [x,y]=pos[v.name];
+      return `<g data-spf-node="${esc(v.name)}" data-spf-status="${v.status}" data-spf-focus="${v.name===focus}" transform="translate(${x} ${y})"><circle r="15"/><text y="4">${esc(v.name)}</text>${v.cost!=null?`<text class="spf-node-cost" y="29">${v.cost}</text>`:''}</g>`;
+    }).join('');
+    const list=tree.map(v=>`<li data-spf-status="${v.status}"${v.name===focus?' data-current':''}><b>${esc(v.name)}</b><code>${v.cost??'—'}</code><span>${esc(label(t,'spf-'+v.status))}${v.via?` · ${esc(v.via)}`:''}</span></li>`).join('');
+    const changes=relax.map(v=>`<code data-spf-relax="${esc(v.to)}">${esc(v.to)}: ${v.value-v.cost} + ${v.cost} = <b>${v.value}</b>${v.prior!=null?` &lt; ${v.prior}`:''}</code>`).join('');
+    return `<div class="spf-beat" data-spf-settled="${esc(focus)}"><svg viewBox="0 0 300 155" aria-hidden="true">${rails}${parents}${deltas}${dots}</svg><ul aria-label="${esc(label(t,'kind-spf-expand'))}">${list}</ul>${changes?`<div class="spf-math" aria-label="${esc(label(t,'spf-relax'))}">${changes}</div>`:''}</div>`;
+  }
   function visual(e,shown,language){
     const {t,field,actor}=language, candidates=e.candidates??[];
     const key=e.key??e.fields?.[0]?.value??e.change?.key??'';
@@ -5035,11 +5149,11 @@ globalThis.ExplorerSimplified = {
     const rewrite=e.rewrites?.length?`<div class="process-rewrite" role="group" aria-label="${esc(label(t,'kind-header-rewrite'))}">${e.rewrites.map(({label:l,values:[a,b]})=>`<div data-changed="${a!==b}"><div>${esc(field(l))}</div><bdi class="old-value">${esc(a)}</bdi><span aria-hidden="true">→</span><bdi class="new-value">${esc(b)}</bdi></div>`).join('')}</div>`:'';
     const transition=e.change?`<div class="process-transition" dir="ltr"><span class="process-value from"><small>${esc(label(t,'before'))}</small><bdi>${e.change.before?values(e.table,e.change.before).map(x=>cell(x,t)).join(' · '):'∅'}</bdi></span><span class="process-operator">${esc(operation(t,e.operation))} <span aria-hidden="true">→</span></span><span class="process-value to"><small>${esc(label(t,'after'))}</small><bdi>${e.change.after?values(e.table,e.change.after).map(x=>cell(x,t)).join(' · '):'∅'}</bdi></span></div>`:'';
     const timer=e.span!=null?`<div class="process-timer" dir="ltr"><meter min="0" max="${e.limit}" value="0" aria-label="${esc(label(t,'kind-timer'))}"></meter><output>0 ${esc(e.unit)} / ${e.limit} ${esc(e.unit)}</output></div>`:'';
-    const query=e.table&&(e.candidates||e.kind==='lookup-miss'||e.kind==='table-lookup'||e.change)?`<section class="process-query" aria-label="${esc(tableName(t,e.table))}"><strong>${esc(tableName(t,e.table))}</strong>${table(e.table,candidates,t)}</section>`:'';
+    const query=e.table&&(e.candidates||e.kind==='lookup-miss'||e.kind==='table-lookup'||e.change)?`<section class="process-query" data-process-table="${esc(e.table)}" aria-label="${esc(tableName(t,e.table))}"><strong>${esc(tableName(t,e.table))}${e.table==='bgp-demo-in'&&candidates.length?` · <bdi>${esc(candidates[0].cells[1])}</bdi>`: ''}</strong>${table(e.table,candidates,t)}</section>`:'';
     const traceFields=entryFields(e,shown), trace=traceFields.length?entryTrace(e,fields,t,traceFields):'';
     const regular=`${fields}${connector}${rewrite}${receiveRange(e.rangeBefore??e.range,t)}${transition}${timer}${branchView(e,t)}${query}`;
     const lookup=!trace&&e.table&&key&&['table-lookup','lookup-miss','best-match'].includes(e.kind)&&query;
-    const body=trace||(!lookup?regular:`<div class="process-lookup-trace" data-lookup-done="false">${regular}<svg class="process-lookup-ink" aria-hidden="true"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/>${signalToken(String(key),0)}</svg></div>`);
+    const body=e.spfTree?renderSpfTree(e.spfTree,t):trace||(!lookup?regular:`<div class="process-lookup-trace" data-lookup-done="false">${regular}<svg class="process-lookup-ink" aria-hidden="true"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/>${signalToken(String(key),0)}</svg></div>`);
     return `<div class="process-scene" data-scene="${esc(e.id)}" data-kind="${esc(e.kind)}" data-port-matrix="${e.table==='ports'&&candidates.length>0}" data-observed="${e.retainDrop!=null}"><div class="process-scene-title"><strong>${esc(actor(e.device))}</strong>${e.interface?`<code>${esc(e.interface)}</code>`:''}<span>${esc(label(t,'kind-'+e.kind))}</span>${sourceTime}${sampleRef(e,shown,t)}</div><div class="process-scene-body">${layout}${body}</div><div class="process-outcome">${action}${info}${outputs}</div></div>`;
   }
   const operation=(t,v)=>label(t,'operation-'+v).replace(/^operation-/,'').toUpperCase();

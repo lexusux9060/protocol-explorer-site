@@ -49,6 +49,30 @@ for (const lesson of core.lessons) {
       counts.modeChecks++;
     }
   }
+  if (lesson.id === 'ospf') {
+    const trees = plan.deep.flatMap(f => f.processing?.spfTree ? [f.processing.spfTree] : []);
+    same(trees.map(t => t.focus), ['R1','R2','R3','R4','R1','R3','R4','R2'], 'SPF candidate extraction order');
+    for (const [tree, via, cost] of [[trees[3], 'R2', 20], [trees[7], 'R3', 40]]) {
+      const node = tree.tree.find(v => v.name === 'R4');
+      assert.equal(node.via, via);
+      assert.equal(node.cost, cost);
+      assert.equal(node.status, 'settled');
+    }
+    assert.equal(trees[4].tree.find(v => v.name === 'R2').status, 'unseen');
+    same(plan.paths.map(p => p.nodes), [['r1','r2','r4'],['r1','r3','r4']], 'FIB route uses learned tree');
+  }
+  if (lesson.id === 'bgp') {
+    const events = plan.deep.flatMap(f => f.processing ? [f.processing] : []);
+    const localPref = events.find(e => e.result === 'bgp-higher-pref');
+    same(localPref.candidates.map(r => [r.id,r.status]), [['Peer A','match'],['Peer B','miss'],['Peer C','match']], 'LOCAL_PREF precedes AS_PATH');
+    const length = events.find(e => e.result === 'bgp-shorter-path');
+    same(length.candidates.map(r => [r.id,r.status]), [['Peer A','miss'],['Peer C','match']], 'Compare AS_PATH only among tied candidates');
+    same(events.filter(e => e.table === 'bgp-demo-local' && e.change).map(e => e.change.after.slice(1)),
+      [['Peer C','192.0.2.13'],['Peer A','192.0.2.11']], 'Loc-RIB selection and withdrawal fallback');
+    const withdraw = events.find(e => e.result === 'bgp-demo-withdraw');
+    assert.equal(withdraw.change.key,'Peer C');
+    assert.equal(withdraw.packet,null,'The modeled comparison must not masquerade as packet decode');
+  }
   for (const [at, e] of plan.marks.basic.filter(([, e]) => e.table === 'mac')) {
     const i = plan.basic.findIndex(f => at >= f.start && at < f.start + f.duration);
     const elapsed = at - plan.basic[i].start;
