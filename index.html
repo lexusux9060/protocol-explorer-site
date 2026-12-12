@@ -564,6 +564,22 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 @media(max-width:680px){.stage[data-canvas-processing=true]{min-height:680px;height:auto}.network[data-processing-layout=true]{grid-template-columns:1fr;grid-template-rows:minmax(215px,1fr) minmax(265px,1fr);min-height:480px}.network .network-processing{border-inline-start:0}.network-processing .process-scene-body{padding:5px 8px}}
 @media(prefers-reduced-motion:reduce){#canvas-flow circle{display:none}}
 @media print{#canvas-flow,.network-processing{display:none!important}.network[data-processing-layout=true]{display:block}.network[data-processing-layout=true] #network-plot{position:absolute;inset:0}}
+/* Multiple field values converge on their exact entry cells. A lookup token
+   follows the actual key into its candidate table; no artificial wire traffic. */
+.process-entry-contexts{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+.process-entry-contexts .process-context{border-block-start:2px solid var(--blue)}
+.process-entry-contexts small{display:block;font-size:10px;color:var(--muted)}
+.process-entry-contexts bdi{font:700 11px var(--mono)}
+.process-entry-trace .process-entry-gap{height:40px}
+.process-entry-trace [data-entry-slot=pending] td[data-entry-target]{min-width:38px}
+.process-lookup-trace{position:relative;isolation:isolate}
+.process-lookup-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
+.process-lookup-ink .process-entry-guide{opacity:.5}
+.process-lookup-ink .process-signal{fill:none;stroke:var(--blue);stroke-width:2;stroke-dasharray:1 1;stroke-dashoffset:calc(1 - var(--lookup-travel,0))}
+.process-lookup-ink .process-entry-token{opacity:1}
+.process-lookup-trace .process-query{margin-block-start:10px}
+.process-lookup-trace[data-lookup-done=true] .process-entry-token{visibility:hidden}
+@media(prefers-reduced-motion:reduce){.process-entry-ink,.process-lookup-ink{display:none}}
 </style>
 </head>
 <body>
@@ -4969,13 +4985,35 @@ globalThis.ExplorerSimplified = {
     if(!range?.length)return '';
     return `<div class="process-window" aria-label="${esc(tableName(t,'rx-buffer'))}">${range.map(({from,to,status:s})=>`<div class="process-slab" data-status="${esc(s)}" style="--span:${to-from}"><code>[${from}, ${to})</code><span>${esc(status(t,s))}</span></div>`).join('')}</div>`;
   }
-  function entryTrace(e,fields,t){
-    // Keep one real landing cell at the same coordinates before and after commit. The
-    // pending slot has no data-row identity and does not expose the stored cells.
+  // Trace only packet fields which really appear in the stored row. VLAN and
+  // ingress port are metadata from the receiving interface, not ARP fields.
+  function entryFields(e,shown){
+    if(!e.change?.after||e.change.before||!e.fields?.length)return [];
+    const cells=values(e.table,e.change.after), traces=[];
+    const same=(a,b)=>String(a).toLowerCase()===String(b).toLowerCase();
+    for(const [cell,value] of cells.entries()){
+      const index=e.fields.findIndex(f=>f.packet<=shown&&same(f.value,value));
+      if(index>=0)traces.push({cell,index,source:'field',value:String(value)});
+    }
+    if(e.table==='mac'){
+      const mac=e.fields.findIndex(f=>f.label==='Source MAC'&&f.packet<=shown&&same(f.value,cells[1]));
+      if(mac<0)return [];
+      return [{cell:0,index:0,source:'context',value:String(cells[0])},{cell:1,index:mac,source:'field',value:String(cells[1])},{cell:3,index:1,source:'context',value:String(cells[3])}];
+    }
+    // DNS answer is a decoded record; its stored address is a subfield.
+    if(!traces.length&&e.traceEntry&&e.fields[0].packet<=shown&&e.table==='dns-cache'&&String(e.fields[0].value).includes(String(cells[1])))traces.push({cell:1,index:0,source:'field',value:String(cells[1])});
+    return traces;
+  }
+  function signalToken(value,index){
+    const shown=value.length>24?value.slice(0,22)+'…':value, width=Math.max(28,shown.length*7+12);
+    return `<g class="process-entry-token" data-signal-token="${index}" transform="translate(0 0)"><rect x="${-width/2}" y="-8" width="${width}" height="16" rx="4"/><text text-anchor="middle" y="4">${esc(shown)}</text></g>`;
+  }
+  function entryTrace(e,fields,t,traces){
     const cells=values(e.table,e.change.after);
-    const value=cells[1], width=Math.max(66,value.length*7+12);
     const previous=(e.candidates??[]).filter(r=>r.id!==e.change.key).map((r,i,a)=>row(e.table,r,t,i,a.length)).join('');
-    return `<div class="process-entry-trace">${fields}<div class="process-entry-gap"></div><section class="process-query" aria-label="${esc(tableName(t,e.table))}"><strong>${esc(tableName(t,e.table))}</strong><div class="process-table-scroll" tabindex="0" aria-label="${esc(tableName(t,e.table))}"><table><thead><tr>${heads[e.table].map(k=>`<th scope="col">${esc(label(t,k))}</th>`).join('')}</tr></thead><tbody>${previous}<tr data-entry-slot="pending">${cells.map((x,i)=>`<td dir="auto"${i===1?' data-entry-target':''}><bdi class="process-entry-stored">${esc(x)}</bdi>${i===0?`<span class="process-entry-pending">${esc(label(t,'pendingEntry'))}</span>`:''}</td>`).join('')}</tr></tbody></table></div></section><svg class="process-entry-ink" aria-hidden="true"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/><g class="process-entry-token" transform="translate(0 0)"><rect x="${-width/2}" y="-8" width="${width}" height="16" rx="4"/><text text-anchor="middle" y="4">${esc(value)}</text></g></svg></div>`;
+    const context=e.table==='mac'?`<div class="process-entry-contexts"><span class="process-context"><small>${esc(label(t,'vlan'))}</small><bdi data-trace-context="0">${esc(cells[0])}</bdi></span><span class="process-context"><small>${esc(label(t,'port'))}</small><bdi data-trace-context="1">${esc(cells[3])}</bdi></span></div>`:'';
+    const ink=traces.map((r,i)=>`<g data-entry-track="${i}" data-trace-source="${r.source}" data-trace-index="${r.index}" data-trace-cell="${r.cell}"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/>${signalToken(r.value,i)}</g>`).join('');
+    return `<div class="process-entry-trace">${fields}${context}<div class="process-entry-gap"></div><section class="process-query" aria-label="${esc(tableName(t,e.table))}"><strong>${esc(tableName(t,e.table))}</strong><div class="process-table-scroll" tabindex="0" aria-label="${esc(tableName(t,e.table))}"><table><thead><tr>${cells.map((_,i)=>`<th scope="col">${esc(label(t,heads[e.table]?.[i]??'details'))}</th>`).join('')}</tr></thead><tbody><tr data-entry-slot="pending">${cells.map((x,i)=>`<td dir="auto"${traces.some(r=>r.cell===i)?` data-entry-target="${i}"`:''}><bdi class="process-entry-stored">${esc(x)}</bdi>${i===0?`<span class="process-entry-pending">${esc(label(t,'pendingEntry'))}</span>`:''}</td>`).join('')}</tr>${previous}</tbody></table></div></section><svg class="process-entry-ink" aria-hidden="true">${ink}</svg></div>`;
   }
   function visual(e,shown,language){
     const {t,field,actor}=language, candidates=e.candidates??[];
@@ -4984,7 +5022,7 @@ globalThis.ExplorerSimplified = {
     const info=e.result?`<span class="process-result" data-process-result="${esc(e.result)}">${esc(label(t,'result-'+e.result))}</span>`:'';
     const sourceTime=e.protocolMs!=null?`<span class="process-wire" title="${esc(label(t,'wire'))}" dir="ltr">${e.protocolMs} ms</span>`:'';
     const outputs=e.outputs?.length?`<span class="process-output" dir="ltr">→ ${e.outputs.map(n=>`#${n+1}`).join(' + ')}</span>`:'';
-    const fields=e.fields?.length?`<div class="process-fields" role="group" aria-label="${esc(label(t,'header'))}">${e.fields.map((f,i)=>`<span class="process-field" style="--order:${i}" data-layer-name="${esc(f.layer)}" data-predicted="${f.packet>shown}"><small>${esc(field(f.label))}${f.packet>shown?` <span class="process-predicted">${esc(label(t,'prepared'))}</span>`:''}</small><bdi>${esc(f.value)}</bdi></span>`).join('')}</div>`:'';
+    const fields=e.fields?.length?`<div class="process-fields" role="group" aria-label="${esc(label(t,'header'))}">${e.fields.map((f,i)=>`<span class="process-field" data-field-index="${i}" style="--order:${i}" data-layer-name="${esc(f.layer)}" data-predicted="${f.packet>shown}"><small>${esc(field(f.label))}${f.packet>shown?` <span class="process-predicted">${esc(label(t,'prepared'))}</span>`:''}</small><bdi>${esc(f.value)}</bdi></span>`).join('')}</div>`:'';
     const target=e.table?tableName(t,e.table):e.kind==='packet-replicate'||e.kind==='path-compare'?'':label(t,'kind-'+e.kind);
     const connector=key&&target?wire(key,e.context,target,t):'';
     const layout=e.layers?.length?`<div class="process-stack" dir="ltr" aria-label="${esc(label(t,'header'))}">${e.layers.map((x,i)=>{
@@ -4995,9 +5033,11 @@ globalThis.ExplorerSimplified = {
     const transition=e.change?`<div class="process-transition" dir="ltr"><span class="process-value from"><small>${esc(label(t,'before'))}</small><bdi>${e.change.before?values(e.table,e.change.before).map(x=>cell(x,t)).join(' · '):'∅'}</bdi></span><span class="process-operator">${esc(operation(t,e.operation))} <span aria-hidden="true">→</span></span><span class="process-value to"><small>${esc(label(t,'after'))}</small><bdi>${e.change.after?values(e.table,e.change.after).map(x=>cell(x,t)).join(' · '):'∅'}</bdi></span></div>`:'';
     const timer=e.span!=null?`<div class="process-timer" dir="ltr"><meter min="0" max="${e.limit}" value="0" aria-label="${esc(label(t,'kind-timer'))}"></meter><output>0 ${esc(e.unit)} / ${e.limit} ${esc(e.unit)}</output></div>`:'';
     const query=e.table&&(e.candidates||e.kind==='lookup-miss'||e.kind==='table-lookup'||e.change)?`<section class="process-query" aria-label="${esc(tableName(t,e.table))}"><strong>${esc(tableName(t,e.table))}</strong>${table(e.table,candidates,t)}</section>`:'';
-    const trace=e.traceEntry?entryTrace(e,fields,t):'';
+    const traceFields=entryFields(e,shown), trace=traceFields.length?entryTrace(e,fields,t,traceFields):'';
     const regular=`${fields}${connector}${rewrite}${receiveRange(e.rangeBefore??e.range,t)}${transition}${timer}${branchView(e,t)}${query}`;
-    return `<div class="process-scene" data-scene="${esc(e.id)}" data-kind="${esc(e.kind)}" data-port-matrix="${e.table==='ports'&&candidates.length>0}" data-observed="${e.retainDrop!=null}"><div class="process-scene-title"><strong>${esc(actor(e.device))}</strong>${e.interface?`<code>${esc(e.interface)}</code>`:''}<span>${esc(label(t,'kind-'+e.kind))}</span>${sourceTime}${sampleRef(e,shown,t)}</div><div class="process-scene-body">${layout}${trace||regular}</div><div class="process-outcome">${action}${info}${outputs}</div></div>`;
+    const lookup=!trace&&e.table&&key&&['table-lookup','lookup-miss','best-match'].includes(e.kind)&&query;
+    const body=trace||(!lookup?regular:`<div class="process-lookup-trace" data-lookup-done="false">${regular}<svg class="process-lookup-ink" aria-hidden="true"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/>${signalToken(String(key),0)}</svg></div>`);
+    return `<div class="process-scene" data-scene="${esc(e.id)}" data-kind="${esc(e.kind)}" data-port-matrix="${e.table==='ports'&&candidates.length>0}" data-observed="${e.retainDrop!=null}"><div class="process-scene-title"><strong>${esc(actor(e.device))}</strong>${e.interface?`<code>${esc(e.interface)}</code>`:''}<span>${esc(label(t,'kind-'+e.kind))}</span>${sourceTime}${sampleRef(e,shown,t)}</div><div class="process-scene-body">${layout}${body}</div><div class="process-outcome">${action}${info}${outputs}</div></div>`;
   }
   const operation=(t,v)=>label(t,'operation-'+v).replace(/^operation-/,'').toUpperCase();
   function trail(path,pulse){
@@ -5015,8 +5055,9 @@ globalThis.ExplorerSimplified = {
       branchTrails:[...scene.querySelectorAll('.process-lane-signal')].map(p=>trail(p,p.nextElementSibling)),
       paths:scene.querySelectorAll('.process-fan [data-result]'), slabs:scene.querySelectorAll('.process-slab'),
       costs:scene.querySelectorAll('.process-lane-total'), peeled:e.kind==='decapsulate'?[...scene.querySelectorAll('.process-stack [data-affected=true]')]:[]};
-    if(e.traceEntry)view.entry=fitEntry(scene);
-    view.dispose=()=>view.entry?.dispose();
+    if(scene.querySelector('.process-entry-ink'))view.entry=fitEntry(scene);
+    if(scene.querySelector('.process-lookup-ink'))view.lookup=fitLookup(scene,e);
+    view.dispose=()=>{view.entry?.dispose();view.lookup?.dispose();};
     return view;
   }
   function move(track,u){
@@ -5025,28 +5066,55 @@ globalThis.ExplorerSimplified = {
     track.pulse.setAttribute('cx',(a.x+(b.x-a.x)*frac).toFixed(2));
     track.pulse.setAttribute('cy',(a.y+(b.y-a.y)*frac).toFixed(2));
   }
-  function fitEntry(scene){
-    const svg=scene.querySelector('.process-entry-ink'), source=scene.querySelector('.process-field bdi'), target=scene.querySelector('[data-entry-target]');
-    const path=svg.querySelector('.process-signal'), guide=svg.querySelector('.process-entry-guide'), token=svg.querySelector('.process-entry-token');
-    const sc=target.closest('.process-table-scroll'), row=target.parentElement;
-    let draw=0,length=0;
+  // Compute routes from live DOM rectangles so the tokens still land on their
+  // cells after a resize, zoom or a horizontal table scroll.
+  function fitSignals(svg,tracks,sc){
+    let draw=0;
     function moveToken(u){
-      draw=u;if(!length)return;
-      const {x,y}=path.getPointAtLength(length*u);
-      token.setAttribute('transform',`translate(${x} ${y})`);
+      draw=u;
+      for(const t of tracks){
+        if(!t.length)continue;
+        const {x,y}=t.path.getPointAtLength(t.length*u);
+        t.token.setAttribute('transform',`translate(${x} ${y})`);
+      }
     }
     function layout(){
       const rect=svg.getBoundingClientRect();if(!rect.width||!rect.height)return;
-      const a=source.getBoundingClientRect(), b=target.getBoundingClientRect();
-      const ax=a.x+a.width/2-rect.x, ay=a.bottom-rect.y, bx=b.x+b.width/2-rect.x, by=b.y+b.height/2-rect.y;
-      const elbow=ay+(by-ay)*.46;
       svg.setAttribute('viewBox',`0 0 ${rect.width} ${rect.height}`);
-      const d=`M${ax} ${ay} V${elbow} H${bx} V${by}`;
-      path.setAttribute('d',d);guide.setAttribute('d',d);length=path.getTotalLength();moveToken(draw);
+      for(const t of tracks){
+        const a=t.source.getBoundingClientRect(), b=t.target.getBoundingClientRect();
+        const ax=a.x+a.width/2-rect.x, ay=a.bottom-rect.y, bx=b.x+b.width/2-rect.x, by=b.y+b.height/2-rect.y;
+        const elbow=ay+(by-ay)*.48;
+        const d=`M${ax} ${ay} V${elbow} H${bx} V${by}`;
+        t.path.setAttribute('d',d);t.guide.setAttribute('d',d);t.length=t.path.getTotalLength();
+      }
+      moveToken(draw);
     }
-    const observer=new ResizeObserver(layout);observer.observe(svg);observer.observe(source);observer.observe(target);
-    sc.addEventListener('scroll',layout,{passive:true});layout();
-    return {moveToken,row,dispose:()=>{observer.disconnect();sc.removeEventListener('scroll',layout);}};
+    const observer=typeof ResizeObserver==='function'?new ResizeObserver(layout):null;
+    observer?.observe(svg);for(const t of tracks){observer?.observe(t.source);observer?.observe(t.target);}
+    sc?.addEventListener('scroll',layout,{passive:true});layout();
+    return {moveToken,dispose:()=>{observer?.disconnect();sc?.removeEventListener('scroll',layout);}};
+  }
+  function fitEntry(scene){
+    const svg=scene.querySelector('.process-entry-ink'), row=scene.querySelector('[data-entry-slot]');
+    const tracks=[...svg.querySelectorAll('[data-entry-track]')].map(g=>{
+      const {traceSource,traceIndex,traceCell}=g.dataset;
+      const source=traceSource==='context'?scene.querySelector(`[data-trace-context="${traceIndex}"]`):scene.querySelector(`[data-field-index="${traceIndex}"] bdi`);
+      const target=row.querySelector(`[data-entry-target="${traceCell}"]`);
+      return {source,target,path:g.querySelector('.process-signal'),guide:g.querySelector('.process-entry-guide'),token:g.querySelector('.process-entry-token')};
+    });
+    return {...fitSignals(svg,tracks,row.closest('.process-table-scroll')),row};
+  }
+  function fitLookup(scene,e){
+    const wrapper=scene.querySelector('.process-lookup-trace'),svg=wrapper.querySelector('.process-lookup-ink'), source=wrapper.querySelector('.process-key');
+    const selected=e.selected==null?null:[...wrapper.querySelectorAll('tr[data-row]')].find(r=>r.dataset.row===String(e.selected));
+    // LPM candidate stage has no winner yet; misses land on the empty table
+    // (or its heading), never on an unrelated route.
+    const target=selected?.querySelector('td:not(.process-status)')??wrapper.querySelector('.process-empty')??wrapper.querySelector('.process-query>strong');
+    const track={source,target,path:svg.querySelector('.process-signal'),guide:svg.querySelector('.process-entry-guide'),token:svg.querySelector('.process-entry-token')};
+    if(!source||!target)return null;
+    const signal=fitSignals(svg,[track],wrapper.querySelector('.process-table-scroll'));
+    return {...signal,wrapper};
   }
   function paint(view,e,elapsed,reduced,locale,committed){
     const time=clip(elapsed/e.presentation), scene=view.scene, phase=committed?1:0;
@@ -5060,6 +5128,7 @@ globalThis.ExplorerSimplified = {
       '--hop-one':smooth(.14,pathCompare?.32:.48,p),'--hop-two':smooth(pathCompare?.35:.49,pathCompare?.53:.82,p)};
     for(const [name,value] of Object.entries(values))scene.style.setProperty(name,value.toFixed(3));
     if(!reduced){move(view.keyTrail,draw);for(const track of view.branchTrails)move(track,takeoff);view.entry?.moveToken(draw);}
+    if(view.lookup){const u=smooth(.22,.62,p);view.lookup.wrapper.style.setProperty('--lookup-travel',u.toFixed(3));view.lookup.wrapper.dataset.lookupDone=String(committed);if(!reduced)view.lookup.moveToken(u);}
     view.peeled.forEach((layer,i)=>{const gone=committed&&(reduced||time>=COMMIT+.035*(i+1));if(layer.dataset.removed!==String(gone))layer.dataset.removed=String(gone);});
     const costsReady=cost>=.98;if(view.costsReady!==costsReady){view.costsReady=costsReady;for(const el of view.costs)el.setAttribute('aria-hidden',String(!costsReady));}
     if(view.phase!==phase){
@@ -5095,7 +5164,7 @@ globalThis.ExplorerSimplified = {
     const {t,actor}=locale, entries=state[device]?.mac??{};
     return `<div class="canvas-cam"><h3>${esc(actor(device))} · ${esc(tableName(t,'mac'))}</h3><section class="process-query">${table('mac',Object.entries(entries).map(([id,cells])=>({id,cells,status:'context'})),t)}</section></div>`;
   }
-  root.ExplorerProcessingView={mount,paint,stateView,macView,label,renderScene:visual};
+  root.ExplorerProcessingView={mount,paint,stateView,macView,label,renderScene:visual,entryFields};
 })(globalThis);
 </script>
 <script>
@@ -5193,7 +5262,7 @@ globalThis.ExplorerSimplified = {
     $('network').dataset.processingLayout=String(canvasMode);
     $('stage').dataset.canvasProcessing=String(canvasMode);
     $('process-deck').dataset.canvas=String(canvasMode);
-    if(!canvasMode)$('canvas-flow').hidden=true;
+    if(!canvasMode)$('canvas-flow').setAttribute('hidden','');
     $('depth-basic').setAttribute('aria-pressed',String(!deep));
     $('depth-deep').setAttribute('aria-pressed',String(deep));
     const single=$('controls').querySelector('[data-action=single]');
@@ -5525,16 +5594,16 @@ globalThis.ExplorerSimplified = {
   // Logical device-to-processing signal, not another wire packet.
   function paintCanvasFlow(beat){
     const svg=$('canvas-flow'), panel=$('network-processing');
-    if(!beat||!net||panel.hidden||st.mode!=='network'){svg.hidden=true;return;}
+    if(!beat||!net||panel.hidden||st.mode!=='network'){svg.setAttribute('hidden','');return;}
     const e=beat.event, node=net.nodes.find(n=>n.dataset.node===e.device);
     const body=$('process-body'), target=body.querySelector('.process-field bdi')??body.querySelector('.process-key,.process-query strong,.process-stack,.process-window')??body.querySelector('.process-scene-title');
     const hw=node?.querySelector('.hardware');
-    if(!hw||!target){svg.hidden=true;return;}
+    if(!hw||!target){svg.setAttribute('hidden','');return;}
     const bounds=$('network').getBoundingClientRect(), a=hw.getBoundingClientRect(), b=target.getBoundingClientRect(), pane=panel.getBoundingClientRect();
     const center=(r)=>[r.left+r.width/2-bounds.left,r.top+r.height/2-bounds.top];
     const [ax,ay]=center(a), [bx,by]=center(b);
-    if(!bounds.width||!bounds.height||b.bottom<pane.top||b.top>pane.bottom){svg.hidden=true;return;}
-    svg.hidden=false;svg.setAttribute('viewBox',`0 0 ${bounds.width} ${bounds.height}`);
+    if(!bounds.width||!bounds.height||b.bottom<pane.top||b.top>pane.bottom){svg.setAttribute('hidden','');return;}
+    svg.removeAttribute('hidden');svg.setAttribute('viewBox',`0 0 ${bounds.width} ${bounds.height}`);
     const dx=bx-ax,dy=by-ay;
     const d=Math.abs(dx)>Math.abs(dy)?`M${ax} ${ay} C${ax+dx*.55} ${ay} ${bx-dx*.35} ${by} ${bx} ${by}`:`M${ax} ${ay} C${ax} ${ay+dy*.55} ${bx} ${by-dy*.35} ${bx} ${by}`;
     const guide=svg.querySelector('.canvas-flow-guide'), live=svg.querySelector('.canvas-flow-live'), dot=svg.querySelector('circle');
