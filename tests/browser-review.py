@@ -108,6 +108,52 @@ def l2_checks(page, evidence, suffix):
     page.locator("#controls [data-action=play]").click()
     page.locator("#depth-deep").click()
 
+def extra_lessons(page,evidence,name):
+    page.clock.install()
+    checks={
+        "stp-8021d":[("state-transition","Listening"),("timer","15 s")],
+        "stp-8021w":[("field-extract","PROPOSAL"),("state-transition","AGREEMENT")],
+        "stp-pvst":[("table-insert","VLAN 20"),("state-transition","Listening")],
+        "stp-rapid-pvst":[("table-insert","VLAN 20"),("state-transition","AGREEMENT")],
+        "aci-l2":[("encapsulate","15110"),("header-rewrite","120")],
+        "aci-l3":[("encapsulate","2097154"),("packet-drop","DROP AT LEAF 101")],
+    }
+    for lesson,targets in checks.items():
+        choose(page,lesson)
+        found=page.locator("#process-seek").evaluate("""(slider,targets)=>{
+          const hits = Array(targets.length).fill(null);
+          for(let n=1;n<=+slider.max;n++){
+            slider.value=n; slider.dispatchEvent(new Event('input',{bubbles:true}));
+            const e=document.querySelector('#network-processing .process-scene');
+            if(!e)continue;
+            targets.forEach(([kind,content],i)=>{
+              if(e.dataset.kind===kind && e.textContent.includes(content) && hits[i]===null) hits[i]=n;
+            });
+          }
+          return hits;
+        }""", targets)
+        assert all(found),(lesson,targets,found)
+        for i, index in enumerate(found):
+            seek(page,index)
+            kind, _ = targets[i]
+            # Exercise the app's actual clock in a bounded step, rather than polling a short-lived frame.
+            duration = page.evaluate("""([id,n]) => {
+              const l=ExplorerCore.byId.get(id);
+              return ExplorerProcessing.buildPlan(l,ExplorerPlayback.buildTimeline(l)).deep[n-1].duration;
+            }""", [lesson,index])
+            page.locator("#controls [data-action=play]").evaluate("(button)=>button.click()")
+            page.clock.run_for(round(duration*.72))
+            scene = page.locator(f'.process-scene[data-kind="{kind}"]')
+            assert scene.get_attribute("data-committed")=="true", (lesson,name,kind,index)
+            page.locator("#controls [data-action=play]").evaluate("(button)=>button.click()")
+            if evidence:
+                page.locator("#network").screenshot(path=evidence/f"{lesson}-{i}-{name}.png")
+        page.locator("#depth-basic").click()
+        assert page.locator("#stage").get_attribute("data-depth")=="basic"
+        page.locator("#depth-deep").click()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    print(f"{name}: all six new lessons and both playback modes",flush=True)
+
 def full_replay(browser, errors):
     """Use Chromium's clock to check the real continuous player without minutes of waiting."""
     page = browser.new_page(viewport={"width": 1440, "height": 1000})
@@ -117,7 +163,7 @@ def full_replay(browser, errors):
     page.goto(URL)
     page.locator("#controls select").select_option("2")
     ids = page.locator("#catalog [data-lesson]").evaluate_all("(els)=>els.map(e=>e.dataset.lesson)")
-    assert len(set(ids)) == 48
+    assert len(set(ids)) == 54
     for lesson in ids:
         choose(page, lesson)
         page.locator("#controls [data-action=play]").click()
@@ -133,7 +179,7 @@ def full_replay(browser, errors):
                 break
         assert state == "重播" and len(beats) >= total - 1, (lesson, state, sorted(beats))
     assert not errors, errors
-    print("48 full continuous replays reached the Replay state.")
+    print("54 full continuous replays reached the Replay state.")
     page.close()
 
 def main():
@@ -148,6 +194,7 @@ def main():
             full_replay(browser, errors)
         for width,height,name in [(1440,1000,"desktop"),(390,844,"mobile")]:
             page = page_for(browser,width,height,errors)
+            extra_lessons(page,evidence,name)
             route_checks(page,evidence,name)
             if name == "mobile":
                 # BGP/OSPF cards must not require horizontal page scrolling on a phone.
@@ -157,7 +204,7 @@ def main():
             page.close()
         page = page_for(browser,1440,1000,errors)
         ids = page.locator("#catalog [data-lesson]").evaluate_all("(xs)=>xs.map(x=>x.dataset.lesson)")
-        assert len(set(ids)) == 48
+        assert len(set(ids)) == 54
         scenes = 0
         for lesson in ids:
             choose(page,lesson)
@@ -178,7 +225,7 @@ def main():
         page.emulate_media(reduced_motion="reduce")
         page.wait_for_function("document.querySelector('#focus-toggle').disabled")
         assert not errors, errors
-        print(f"48 lessons, {scenes} processing scenes, zero browser errors; dark, sequence and reduced motion checked.")
+        print(f"54 lessons, {scenes} processing scenes, zero browser errors; dark, sequence and reduced motion checked.")
         browser.close()
 
 if __name__ == "__main__":

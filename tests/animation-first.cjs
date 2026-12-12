@@ -49,6 +49,60 @@ for (const lesson of core.lessons) {
       counts.modeChecks++;
     }
   }
+  if (/^stp-(8021d|8021w|pvst|rapid-pvst)$/.test(lesson.id)) {
+    const rapid = ['stp-8021w','stp-rapid-pvst'].includes(lesson.id);
+    const perVlan = lesson.id.includes('pvst');
+    const events = plan.deep.flatMap(f => f.processing ? [f.processing] : []);
+    const flags = p => core.decode(p).layers.find(l => /BPDU/.test(l.name)).bytes[4];
+    const message = lesson.packets[0];
+    const wire = core.decode(message);
+    assert.equal(wire.layers.find(l => /BPDU/.test(l.name)).bytes[2], rapid ? 2 : 0);
+    assert.equal(wire.layers[0].fields[0].value, perVlan ? '01:00:0c:cc:cc:cd' : '01:80:c2:00:00:00');
+    for(const p of lesson.packets) assert.equal(core.decode(p).bytes.length, parseInt(p.size), lesson.id+' wire size');
+    if(perVlan) {
+      same(events.filter(e=>e.table==='tree-root'&&e.change).map(e=>e.change.after.slice(0,2)), [['VLAN 10','SW1'],['VLAN 20','SW2']]);
+      assert(wire.layers.some(l=>l.name==='Originating VLAN TLV'));
+    }
+    same(events.filter(e=>e.kind==='timer').map(e=>e.span), rapid ? [] : [15,15]);
+    if(rapid){
+      assert(flags(lesson.packets.find(p=>p.tag==='Proposal')) & 2);
+      assert(flags(lesson.packets.find(p=>p.tag==='Agreement')) & 64);
+      assert(events.some(e=>e.change?.after?.[2]==='Discarding'));
+    }
+    const first = lesson.packets.find(p=>p.proto==='UDP');
+    same(first.via,['sw2','sw1','sw3']);
+    assert.equal(core.demoLinkState(lesson.demo.links[1],3),'down');
+    assert.equal(core.demoLinkState(lesson.demo.links[2],5),'primary');
+    const after = model.snapshotAt(plan, 'deep', Infinity);
+    same(after.sw3['stp-port']['to SW2'],['to SW2','Root','Forwarding']);
+  }
+  if (/^aci-l[23]$/.test(lesson.id)) {
+    const routed = lesson.id === 'aci-l3';
+    const events=plan.deep.flatMap(f=>f.processing?[f.processing]:[]);
+    const decode = (n,lay,k) => core.decode(lesson.packets[n]).layers.find(l=>l.name===lay).fields.find(f=>f.label===k).value;
+    for(const p of lesson.packets) assert.equal(core.decode(p).bytes.length, parseInt(p.size), lesson.id+' wire size');
+    const vnid = routed ? '2097154' : '15110';
+    assert.equal(decode(1,'VXLAN','VNID'),vnid);
+    assert.equal(decode(2,'VXLAN','VNID'),vnid);
+    assert.equal(decode(1,'Outer IPv4','Destination IP'),'203.0.113.102');
+    assert.equal(decode(2,'Outer IPv4','Destination IP'),'203.0.113.102');
+    assert.equal(decode(2,'Outer IPv4','TTL'),'63');
+    assert.equal(decode(3,'IPv4','TTL'),routed?'63':'64');
+    assert.equal(decode(0,'IPv4','Destination IP'),decode(3,'IPv4','Destination IP'));
+    assert.equal(decode(3,'Ethernet II','VLAN ID'),routed?'220':'120');
+    assert.equal(decode(0,'Ethernet II','Destination MAC'),routed?'00:22:bd:f8:19:ff':'02:00:00:00:00:0b');
+    assert.equal(decode(3,'Ethernet II','Destination MAC'),'02:00:00:00:00:0b');
+    const decap=events.find(e=>e.kind==='decapsulate');
+    assert.equal(decap.device,'leafB');
+    assert(events.some(e=>e.device==='spine'&&e.table==='aci-underlay'&&e.outputs[0]===2));
+    if(routed) {
+      const drop=events.at(-1);
+      assert.equal(drop.kind,'packet-drop');
+      assert.equal(drop.device,'leafA');
+      assert.equal(drop.packet,4);
+      assert.equal(lesson.packets.length,5,'No downstream VXLAN packet after denied ingress');
+    }
+  }
   if (lesson.id === 'ospf') {
     const trees = plan.deep.flatMap(f => f.processing?.spfTree ? [f.processing.spfTree] : []);
     same(trees.map(t => t.focus), ['R1','R2','R3','R4','R1','R3','R4','R2'], 'SPF candidate extraction order');
@@ -81,7 +135,7 @@ for (const lesson of core.lessons) {
     counts.basicMacChecks++;
   }
 }
-assert(counts.lessons >= 48);
+assert.equal(counts.lessons, 54);
 assert(counts.tracedInsertions >= 16);
 assert(counts.lookups >= 63);
 assert(html.includes('id="network-processing"') && html.includes('id="canvas-flow"'));

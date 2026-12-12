@@ -1148,6 +1148,40 @@ ARP 回覆與已知單播|ARP reply and known unicast|B 回覆自己的 IP 與 M
 轉送資料：兩側標頭相同|Forward data without changing the headers|A 把 UDP／IPv4 封包封入送給 B 的乙太網路訊框；交換器只由 p2 送出。此例是未標記的純二層轉送，來源與目的 MAC、IP、TTL 和 IPv4 標頭檢查碼都不變。|A wraps the UDP/IPv4 packet in an Ethernet frame addressed to B. The switch forwards only out p2. In this untagged Layer 2 example, MACs, IPs, TTL and the IPv4 header checksum remain unchanged.
 分清 MAC 表與 ARP 快取|Distinguish the MAC table from the ARP cache|交換器的 MAC 表記錄 VLAN＋MAC → 埠；主機的 ARP 快取記錄 IPv4 → MAC。廣播與未知單播不是同一種地址，但本例設定下都不回送至入埠；未知單播未在此播放。|The switch's MAC table maps VLAN and MAC to a port. The host's ARP cache maps IPv4 to MAC. Broadcast and unknown unicast use different addresses; under this example's settings neither floods back to the ingress port. Unknown unicast is not animated.`);
 
+  // Six independent lessons share the same player and timeline as the existing catalog.
+  const treeModes=[
+    ['stp-8021d','802.1D STP',false,false],
+    ['stp-8021w','802.1w RSTP',true,false],
+    ['stp-pvst','PVST+',false,true],
+    ['stp-rapid-pvst','Rapid PVST+',true,true]
+  ];
+  for(const [id,name,rapid,perVlan] of treeModes){
+    const scope=perVlan?'VLAN 10 與 VLAN 20 各自選根橋。畫面資料路徑追蹤 VLAN 10，VLAN 20 只對照根橋。|VLANs 10 and 20 elect independently. The data path follows VLAN 10; VLAN 20 is shown for root comparison.':'本例三台交換器屬同一棵生成樹。|The three switches share one spanning tree in this example.';
+    const early=rapid?'P2P Proposal／Agreement|P2P proposal and agreement|指定端發 Proposal；下游把其他非邊緣指定埠同步至 Discarding，再送 Agreement。|The designated side proposes. The neighbor synchronizes its other designated non-edge ports to Discarding before sending Agreement.':'傳遞 Configuration BPDU|Relay configuration BPDUs|交換器比較根橋 ID、路徑成本和送端 Bridge ID。|Switches compare root bridge ID, path cost, and sender bridge ID.';
+    const converge=rapid?'備援埠成為 Root Port|Promote the alternate port|根埠斷線後，本例健康的 Alternate 改為 Root／Forwarding。快速轉換依拓撲與協定狀態，不是固定秒數。|After the root link fails, the healthy alternate becomes root/forwarding in this fixture. Rapid transition is conditional, not a fixed timer.':'等候 Forward Delay|Wait for the Forward Delay|本例直接偵測到斷線。原阻擋埠成為 Root Port，依序 Listening、Learning，各 15 秒（預設值）；動畫時間已壓縮。|This is a directly detected failure. The former blocking port becomes the root port and goes through Listening and Learning, 15 seconds each at the default settings; playback compresses time.';
+    const tag=perVlan?'Cisco PVST family / 802.1Q':'IEEE 802.3 LLC';
+    add(id,'base',name,`${name}：選根橋與備援收斂|${name}: election and convergence`,'2','不使用 TCP／UDP 埠|No TCP/UDP port',tag,'Cisco IOS XE STP Configuration Guide',
+      perVlan?'Cisco 每 VLAN 各自執行生成樹。同一條 Trunk 可因 VLAN 而有不同角色。|Cisco runs a separate spanning-tree instance for each VLAN. A trunk can have different roles per VLAN.':'透過 BPDU 選根橋、分配埠角色，避免 Layer 2 迴圈。|BPDUs elect the root and assign port roles, preventing Layer 2 loops.',
+      `選出根橋|Elect the root|${scope}
+${early}
+阻擋備援路徑|Keep the redundant path out of forwarding|SW3 的另一個根橋方向尚可用；SW2–SW3 不轉送該方向的資料，但仍可處理 BPDU。|The alternate path does not forward user data in this direction, but BPDUs are still processed.
+根埠鏈路中斷|Lose the root-port link|SW3 直接偵測 SW1–SW3 斷線。|SW3 detects direct loss of its root-port link.
+${converge}
+從新路徑送出資料|Forward through the new root port|現在資料改走 SW2–SW3 直連，不會穿越已中斷的鏈路。|Traffic now takes the direct SW2–SW3 link and does not cross the failed link.`);
+  }
+  add('aci-l2','base','Cisco ACI L2','ACI 同 Bridge Domain 轉送|ACI bridging inside one bridge domain','2','UDP 4789（Fabric）|UDP 4789 (fabric)','Ethernet / VXLAN','Cisco ACI Intra-Fabric Forwarding — L2',
+    '單站 Fabric、同一 BD／EPG、目的 MAC 已知。Access VLAN 與 Fabric BD VNID 是不同識別，使用的值都是教學示例。|Single-site fabric, one BD and EPG, known destination MAC. Access VLAN and fabric BD VNID are different identifiers; values are illustrative.',`
+分類入口訊框|Classify the ingress frame|Leaf 101 依介面與 VLAN 110 找到 EPG-Web、BD-Web。A 的目的 MAC 是 B，不是預設閘道。|Leaf 101 maps ingress port and VLAN 110 to EPG-Web and BD-Web. A addresses B’s MAC, not a gateway.
+學習並查詢 Endpoint|Learn and look up an endpoint|Leaf 學習來源 MAC；COOP 登錄與資料走法分開。目的 MAC 已有遠端表項，所以不用逐封包找 Spine Proxy。|The leaf learns the source MAC. COOP registration is separate from the data path. The destination is already known remotely, so this packet does not require Spine Proxy.
+封裝 VXLAN 並跨 Fabric|Encapsulate and cross the fabric|以 BD VNID 15110 封裝；外層 IP 指向 Leaf 102 的 TEP。Spine 依外層 IP 轉送，並不橋接租戶內層 MAC。|Use BD VNID 15110 with an outer destination of Leaf 102’s TEP. The spine forwards by outer IP, not by bridging the inner tenant MAC.
+解封裝並送到 B|Decapsulate and deliver|Leaf 102 用 BD VNID 與目的 MAC 命中本地 Endpoint，還原出口 VLAN。本例兩端 Access VLAN 不同，租戶 IP、MAC 與 TTL 不變。|Leaf 102 finds the local endpoint using the BD and destination MAC. It restores the egress VLAN. Access VLANs differ, but tenant IPs, MACs, and TTL remain unchanged.`);
+  add('aci-l3','base','Cisco ACI L3','ACI 同 VRF、跨 Bridge Domain 路由|ACI routing across bridge domains within one VRF','3','UDP 4789（Fabric）|UDP 4789 (fabric)','Ethernet / IPv4 / VXLAN','Cisco ACI Intra-Fabric Forwarding — L3',
+    '單站 Fabric、兩個 BD、同一個 enforced VRF。先看 inter-EPG Contract 允許，再用同一拓撲示範未命中允許規則。不是 L3Out。|Single site, two BDs, one enforced VRF. Compare a permitted inter-EPG flow and a flow without a matching permit. Not L3Out.',`
+送往 Pervasive Gateway|Send to the pervasive gateway|A 要送異網段 B。訊框目的 MAC 是 BD-App 的閘道 MAC；IP 目的地仍是 B。此例閘道鄰接已解析。|B is off-link. The destination MAC is BD-App’s gateway MAC; the destination IP stays B. Gateway resolution is assumed.
+查 VRF 與 Contract|Look up the VRF and contract|Leaf 101 在 VRF-Prod 查目的 IP，命中 Leaf 102 的遠端 Endpoint。已知目的 EPG 的本例在入口比對 Contract。|Leaf 101 looks up the destination IP in VRF-Prod and finds the remote endpoint at Leaf 102. For this known destination EPG the policy is checked at ingress.
+以 VRF VNID 封裝|Encapsulate with the VRF VNID|允許後以 VRF VNID 2097154 封裝；Spine 只轉送外層封包。內層 IP 維持原端點，路由後 TTL 減一。|Once permitted, use VRF VNID 2097154. The spine forwards the outer packet. Inner IP endpoints stay unchanged and the routed TTL is one lower.
+解封裝並重建出口標頭|Decapsulate and rewrite for egress|Leaf 102 在同 VRF 找到 B 的本地 Endpoint，選 BD-DB／VLAN 220，重建交給 B 的二層標頭。|Leaf 102 finds B in the same VRF, selects BD-DB and VLAN 220, then builds the local Ethernet header.
+對照：沒有匹配的允許規則|Compare a flow with no matching permit|下一個 UDP 流量的目的埠不匹配 Contract。Leaf 101 停止轉送；這筆封包不會進入 VXLAN。|The next UDP destination port does not match the contract. Leaf 101 drops the packet before VXLAN encapsulation.`);
   add('l3-forwarding','base','L3 Forwarding','路由器如何轉送 IPv4 封包｜跨兩個子網|How a router forwards IPv4 packets across subnets','3','無固定連接埠|No fixed port','Ethernet II · ARP / IPv4','RFC 1812 · RFC 826',`A 要把 IPv4 封包送往不同子網的 B。動畫分開顯示「送給誰的 MAC」與「封包要去的 IP」，並比較路由器前後的乙太標頭及 TTL。本例不啟用 NAT 或 Proxy ARP。|A sends an IPv4 packet to B on a different subnet. The animation separates the frame's MAC destination from the packet's IP destination and compares headers across the router. No NAT or Proxy ARP is enabled.`,`
 主機選擇預設閘道|Host chooses the default gateway|A 位於 192.0.2.0/24，發現 B 的 198.51.100.20 不在本地。本例沒有更明確的主機路由，因此選 192.0.2.1 作為下一跳。是主機路由決策，不是 ARP 自己選路。|A is in 192.0.2.0/24 and B's 198.51.100.20 is off-link. A has no more specific route, so it selects 192.0.2.1 as its next hop. Host routing makes this decision, not ARP.
 只在左側解析閘道 MAC|Resolve the gateway on the left link|A 廣播詢問 192.0.2.1，R1 左介面用自己的 IP 與 MAC 單播回覆。A 快取的是閘道 IP → 閘道 MAC，不是 B 的 IP → 閘道 MAC；這筆廣播不過路由器。|A broadcasts for 192.0.2.1, and the left interface of R1 replies with its own IP and MAC. A caches the gateway's IP-to-MAC mapping, not B's. This ARP broadcast does not cross the router.
@@ -1467,6 +1501,58 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
 </script>
 <script>
 'use strict';
+(() => {
+  const flows=globalThis.ExplorerFlows;
+  const sts=[['stp-8021d',false,false],['stp-8021w',true,false],['stp-pvst',false,true],['stp-rapid-pvst',true,true]];
+  for(const [id,rapid,perVlan] of sts){
+    const actors=[['sw1','SW1',''],['sw2','SW2',''],['sw3','SW3','']];
+    const packets=[], bpdu=(step,from,to,ms,tag,flags=0,vlan=10)=>{
+      const actualVlan=perVlan?vlan:0, root=actualVlan===20?'sw2':'sw1';
+      const dst=perVlan?'01:00:0c:cc:cc:cd':'01:80:c2:00:00:00';
+      const info=`${perVlan?'VLAN '+vlan+' · ':''}Root ${root.toUpperCase()} · ${tag}`;
+      packets.push([step,from,to,ms,`00:00:5e:00:53:0${from.at(-1)}`,dst,'STP',tag,info,perVlan?(rapid?'68 B':'67 B'):'60 B','violet',0,undefined,{tree:{rapid,vlan:actualVlan,root,flags}}]);
+    };
+    const data=(step,ms,via)=>packets.push([step,'sw2','sw3',ms,'192.0.2.20','192.0.2.30','UDP',via?'Via SW1':'Via SW2–SW3',
+      `49152 → 50000 · Len=18${perVlan?' · VLAN 10':''}`,perVlan?'64 B':'60 B','green',0,via,null,{l2From:'00:00:5e:00:53:02',l2To:'00:00:5e:00:53:03',vlan:perVlan?10:null}]);
+    bpdu(0,'sw1','sw3',0,rapid?'RST BPDU':'Config BPDU',rapid?0x3c:0);
+    if(perVlan)bpdu(0,'sw2','sw3',1,rapid?'RST BPDU':'Config BPDU',rapid?0x3c:0,20);
+    if(rapid){
+      bpdu(1,'sw1','sw2',10,'Proposal',0x0e);
+      bpdu(1,'sw2','sw1',12,'Agreement',0x48);
+    }else bpdu(1,'sw1','sw2',10,'Config BPDU');
+    bpdu(2,'sw2','sw3',20,rapid?'RST BPDU':'Config BPDU',rapid?0x3c:0);
+    data(2,30,['sw2','sw1','sw3']);
+    bpdu(3,'sw2','sw3',2009,rapid?'RST BPDU':'Config BPDU',rapid?0x3c:0);
+    data(5,rapid?2015:32009,undefined);
+    flows[id]=[null,actors,packets,{fitDuringFocus:true,map:{sw1:[.5,.22],sw2:[.18,.69],sw3:[.82,.69]},links:[
+      ['sw1','sw2','primary'],['sw1','sw3','primary',3,'down'],['sw2','sw3','blocked',3,'standby',5,'primary']
+    ]}];
+  }
+
+  const ta='203.0.113.101',tb='203.0.113.102',a='192.0.2.10',am='02:00:00:00:00:0a',bm='02:00:00:00:00:0b',gw='00:22:bd:f8:19:ff';
+  for(const routed of [false,true]){
+    const dest=routed?'198.51.100.20':'192.0.2.20', nv=routed?2097154:15110, outVlan=routed?220:120;
+    const packets=[], data=(step,from,to,ms,tag,kind='access',port=50000)=>{
+      const outer=kind==='fabric', egress=from==='leafB';
+      const ttl=routed&&(outer||egress)?63:64;
+      const dmac=routed?(egress?bm:gw):bm, smac=routed&&egress?gw:am;
+      const sample={aci:{routed,kind,a,dest,ta,tb,am,bm,dmac,smac,ttl,nv,port,vlan:egress?outVlan:110}};
+      const proto=outer?'VXLAN':'UDP';
+      packets.push([step,from,to,ms,outer?ta:a,outer?tb:dest,proto,tag,outer?`UDP 4789 · ${routed?'VRF':'BD'} VNID ${nv}`:`VLAN ${sample.aci.vlan} · UDP ${port} · TTL ${ttl}`,
+        outer?'110 B':'64 B',outer?'teal':'green',0,undefined,sample,outer?{after:from==='spine'?1:0}:undefined]);
+    };
+    data(0,'hostA','leafA',0,routed?'Via default gateway':'Known MAC · ingress');
+    data(2,'leafA','spine',5,'VXLAN · uplink','fabric');
+    data(2,'spine','leafB',6,'VXLAN · toward Leaf 102','fabric');
+    data(3,'leafB','hostB',8,'Local egress');
+    if(routed)data(4,'hostA','leafA',20,'No matching permit','access',50001);
+    flows[routed?'aci-l3':'aci-l2']=[null,[['hostA','Host A',a],['leafA','Leaf 101',ta],['spine','Spine','IP underlay'],['leafB','Leaf 102',tb],['hostB','Host B',dest]],packets,
+      {fitDuringFocus:true,map:{hostA:[.18,.77],leafA:[.20,.48],spine:[.5,.18],leafB:[.80,.48],hostB:[.82,.77]},links:[['hostA','leafA','normal',0,'primary',2,'normal',4,'primary'],['leafA','spine','normal',2,'primary',3,'normal'],['spine','leafB','normal',2,'primary',3,'normal'],['leafB','hostB','normal',3,'primary',4,'normal']]}];
+  }
+})();
+</script>
+<script>
+'use strict';
 (function (root) {
   if (typeof module === 'object' && module.exports) {
     require('./catalog.js'); require('./catalog-access.js'); require('./catalog-services.js'); require('./flows.js');
@@ -1489,6 +1575,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     ...Object.fromEntries([1,2,3].map(n=>['sw'+n,['SW'+n,'SW'+n,'','switch']])),
     edgeA:['Edge A','Edge A','','router'],edgeB:['Edge B','Edge B','','router'],ctrl:['Controller','Controller','','rack'],
     wanEdge:['WAN Edge','WAN Edge','','router'],validator:['Validator','Validator','','shield'],
+    leafA:['Leaf 101','Leaf 101','','switch'],leafB:['Leaf 102','Leaf 102','','switch'],spine:['Spine','Spine','','router'],
     hostA:['主機 A','Host A','','laptop'],hostB:['主機 B','Host B','','laptop'],hostC:['主機 C','Host C','','laptop']
   };
   const names = {
@@ -2071,6 +2158,56 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const rename=(l,prefix)=>({...l,name:`${prefix} ${l.name}`});
     return [rename(ethernet({...p,to:'router'},0x0800),'Outer'),rename(ipv4(p,v4(p.src),v4(p.dst),47,'GRE',length),'Outer'),gre,span,...frame.map(l=>rename(l,'Inner'))];
   }
+  function tag8021q(link,vlan){
+    const bytes=[...link.bytes.slice(0,12),0x81,0,...u16(vlan),...link.bytes.slice(12)];
+    return part(link.name,bytes,[...link.fields.slice(0,2),field('TPID',12,2,'0x8100'),
+      field('VLAN ID',14,2,String(vlan)),{...link.fields[2],at:16}],'slate');
+  }
+  function treeLayers(p){
+    const {rapid,vlan,root,flags}=p.sample.tree;
+    const role=rapid?({'4':'Alternate','8':'Root','12':'Designated'}[flags&12]??'Unknown'):'—';
+    const flagText=rapid?[role,flags&2?'Proposal':null,flags&64?'Agreement':null,flags&16?'Learning':null,flags&32?'Forwarding':null].filter(Boolean).join(' · '):'0x00';
+    const priority=id=>(vlan===20&&id==='sw2'?24576:32768)+vlan;
+    const id=id=>[...u16(priority(id)),...mac('',id)];
+    const rootId=id(root), bridge=id(p.from), cost=p.from===root?0:4;
+    const port=p.to==='sw1'?0x8001:p.to==='sw2'?0x8002:0x8003;
+    const hdr=[0,0,rapid?2:0,rapid?2:0,flags,...rootId,...u32(cost),...bridge,...u16(port),
+      ...u16(cost?256:0),...u16(20*256),...u16(2*256),...u16(15*256)];
+    if(rapid)hdr.push(0);
+    const bpdu=part(rapid?'RST BPDU':'STP Configuration BPDU',hdr,[field('Version',2,1,rapid?'2 · RSTP':'0 · classic STP'),
+      field('Message type',3,1,rapid?'0x02 · RST BPDU':'0x00 · Configuration'),field('BPDU flags',4,1,flagText),
+      field('Root ID',5,8,`${priority(root)} / ${macText(rootId.slice(2))}`),field('Root path cost',13,4,String(cost)),
+      field('Bridge ID',17,8,`${priority(p.from)} / ${macText(bridge.slice(2))}`),field('Port ID',25,2,hex(port,4)),
+      field('Hello interval',31,2,'2 s'),field('Forward delay',33,2,'15 s')],'violet');
+    const llc=vlan?part('LLC / SNAP',[0xaa,0xaa,3,0,0,0x0c,1,0x0b],[field('OUI',3,3,'00:00:0c · Cisco'),field('PID',6,2,'0x010b · PVST')],'teal'):
+      part('LLC',[0x42,0x42,3],[field('DSAP / SSAP',0,2,'0x42 / 0x42'),field('Control',2,1,'0x03')],'teal');
+    const extra=vlan?[part('Originating VLAN TLV',[0,0,0,2,...u16(vlan)],[field('Originating VLAN',4,2,String(vlan))],'violet')]:[];
+    const len=llc.bytes.length+hdr.length+extra.reduce((n,v)=>n+v.bytes.length,0);
+    const link=ethernet(p,len);link.name='IEEE 802.3';link.fields[2]=field('Length',12,2,`${len} B`);
+    return [vlan?tag8021q(link,vlan):link,llc,bpdu,...extra];
+  }
+  function aciLayers(p){
+    const v=p.sample.aci, outer=v.kind==='fabric';
+    const inner={...p,src:v.a,dst:v.dest,proto:'UDP',info:`49152 → ${v.port}`,ports:[49152,v.port],
+      wire:{ttl:v.ttl},sample:{forwarding:true,smac:v.smac,dmac:v.dmac,datagramId:v.port===50000?0x3010:0x3011}};
+    const l2=ethernet(inner,0x0800);
+    if(outer&&v.routed){
+      // The routed fabric-internal MAC values are platform detail, not inferred endpoint headers.
+      l2.bytes.splice(0,12,...mask(12));
+      l2.fields[0].value=l2.fields[1].value='— · fabric-internal';
+    }
+    const payload=part('Payload',zero(18),[field('Sample UDP payload',0,18,'18 B')],'violet');
+    const [a,b]=[v4(v.a),v4(v.dest)], udp=transport(inner,payload,false,[a,b]).part;
+    const frame=[l2,ipv4(inner,a,b,17,'UDP',udp.bytes.length+payload.bytes.length),udp,payload];
+    if(!outer)return [tag8021q(l2,v.vlan),...frame.slice(1)];
+    const rename=(layer,prefix)=>({...layer,name:prefix+' '+layer.name});
+    const vx=part('VXLAN',[8,0,0,0,(v.nv>>16)&255,(v.nv>>8)&255,v.nv&255,0],[
+      field('Flags',0,1,'0x08 · VNI valid'),field('VNID',4,3,String(v.nv))],'violet');
+    // Standard VXLAN header sample; ACI policy extensions and underlay link MACs are not encoded.
+    const ob=[...v4(v.ta),...v4(v.tb)], len=8+vx.bytes.length+frame.reduce((n,l)=>n+l.bytes.length,0);
+    const udpOuter=part('Outer UDP',[...u16(55000),...u16(4789),...u16(len),0,0],[field('Source port',0,2,'55000 · sample hash'),field('Destination port',2,2,'4789'),field('Length',4,2,`${len} B`),field('Checksum',6,2,'0 · IPv4 optional')],'teal');
+    return [rename(ethernet({...p,sample:null},0x0800),'Outer'),rename(ipv4({...p,wire:{ttl:p.from==='spine'?63:64}},ob.slice(0,4),ob.slice(4),17,'UDP',len),'Outer'),udpOuter,vx,...frame.map(l=>rename(l,'Inner'))];
+  }
   function stpLayers(p) {
     const llc=part('LLC',[0x42,0x42,3],[field('DSAP / SSAP',0,2,'0x42 / 0x42'),field('Control',2,1,'0x03')],'teal');
     const rootId=[0x80,0,...mac('','sw1')], bridge=[0x80,0,...mac(p.src,p.from)];
@@ -2085,9 +2222,10 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     return [link,llc,bpdu];
   }
   function decode(p) {
-    const app=p.lesson==='erspan'||p.proto==='STP'?null:upper(p), layers=[];
-    if(p.lesson==='erspan') layers.push(...erspanLayers(p));
-    else if(p.proto==='STP')layers.push(...stpLayers(p));
+    const app=p.lesson==='erspan'||p.proto==='STP'||p.sample?.aci?null:upper(p), layers=[];
+    if(p.sample?.aci)layers.push(...aciLayers(p));
+    else if(p.lesson==='erspan') layers.push(...erspanLayers(p));
+    else if(p.proto==='STP')layers.push(...(p.sample?.tree?treeLayers(p):stpLayers(p)));
     else if(p.proto==='802.11') layers.push(app);
     else if(p.proto==='EAPOL'||p.proto==='EAP'){
       const fromAp=p.from==='router', ap=mac('','router'), host=mac('','client');
@@ -2103,7 +2241,8 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const a=isV6?(v6(p.src)||v6('2001:db8::10')):(v4(p.src)||[192,168,1,10]);
       const b=isV6?(v6(p.dst)||v6('2001:db8::20')):(v4(p.dst)||[203,0,113,10]);
       const t=transport(p,app,isV6,[a,b]), length=(t.part?.bytes.length||0)+(app?.bytes.length||0);
-      layers.push(ethernet(p,p.wire?.pppoeIp?0x8864:isV6?0x86dd:0x0800));
+      const link=ethernet(p,p.wire?.pppoeIp?0x8864:isV6?0x86dd:0x0800);
+      layers.push(p.wire?.vlan?tag8021q(link,p.wire.vlan):link);
       if(p.wire?.pppoeIp)layers.push(part('PPPoE Session',[0x11,0,1,2,...u16(20+length+2),0,0x21],
         [field('Session ID',2,2,'0x0102'),field('Length',4,2,`${20+length+2} B`),field('PPP Protocol',6,2,'0x0021 · IPv4')],'violet'));
       if(isV6) {
@@ -2825,6 +2964,115 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.hit('omp',prefix);b.add('egress-transmit',{action:'EDGE → EDGE',ports:['IPsec'],outputs:[4],result:'no-aar'});
     });
     b.episode(after(6),'edgeB',6,()=>b.change('omp',prefix,null,{operation:'withdraw',kind:'table-delete',result:'tloc-unchanged'}));
+  };
+  for(const id of ['stp-8021d','stp-8021w','stp-pvst','stp-rapid-pvst'])lesson[id]=(b,l)=>{
+    const rapid=id==='stp-8021w'||id==='stp-rapid-pvst', perVlan=l.packets[0].sample.tree.vlan>0;
+    const name=rapid?'RST BPDU':'STP Configuration BPDU', table='stp-port';
+    const pvs=perVlan?'VLAN 10':'CST', rootKey=perVlan?'VLAN 10 → SW1':'Common tree → SW1';
+    const state=(port,role,value,details={})=>b.change(table,port,[port,role,value],{kind:'state-transition',...details});
+    for(const d of ['sw1','sw2','sw3'])b.table(d,table);
+    b.table('sw3','stp-bpdu');b.table('sw3','tree-root');
+    const check=(i)=>b.fields(i,name,['Root ID','Bridge ID','Root path cost']);
+    for(const p of l.packets.filter(p=>p.step===0))b.episode(after(p.index),'sw3',p.index,()=>{
+      const vlan=p.sample.tree.vlan, k=vlan?'VLAN '+vlan:'CST', fields=check(p.index);
+      b.add('field-extract',{table:'tree-root',key:k,fields});
+      b.change('tree-root',k,[k,p.sample.tree.root.toUpperCase(),fields[0].value],{key:k,fields,result:'tree-root'});
+    });
+    const proposed=l.packets.find(p=>p.tag==='Proposal');
+    const agreed=l.packets.find(p=>p.tag==='Agreement');
+    if(rapid){
+      b.episode(after(proposed.index),'sw2',proposed.index,()=>{
+        const fields=b.fields(proposed.index,name,['BPDU flags','Root ID']);
+        b.add('field-extract',{table,key:pvs,fields,action:'PROPOSAL'});
+        state('to SW3','Designated','Discarding',{result:'tree-sync'});
+        state('to SW1','Root','Forwarding',{action:'AGREE',result:'tree-synced',outputs:[agreed.index]});
+      });
+      b.episode(after(agreed.index),'sw1',agreed.index,()=>{
+        const fields=b.fields(agreed.index,name,['BPDU flags']);
+        state('to SW2','Designated','Forwarding',{fields,action:'AGREEMENT → FORWARD'});
+      });
+    }
+    const redundant=l.packets.find(p=>p.step===2&&p.proto==='STP');
+    b.episode(after(redundant.index),'sw3',redundant.index,()=>{
+      const [rid,bid,metric]=check(redundant.index), fields=[rid,bid,metric];
+      b.change('stp-bpdu','to SW1',['to SW1',rid.value,4,rid.value],{result:'tree-direct'});
+      b.change('stp-bpdu','to SW2',['to SW2',rid.value,Number(metric.value)+4,bid.value],{fields});
+      b.add('best-match',{table:'stp-bpdu',key:rootKey,fields,candidates:b.rowList('sw3','stp-bpdu','to SW1'),selected:'to SW1',result:'tree-direct'});
+      state('to SW1','Root','Forwarding');
+      state('to SW2',rapid?'Alternate':'Non-designated',rapid?'Discarding':'Blocking',{result:'tree-bpdu-only'});
+    });
+    b.episode(read(3),'sw3',null,()=>state('to SW1','—','Down',{result:'link-down'}));
+    const backup=l.packets.find(p=>p.step===3&&p.proto==='STP');
+    b.episode(after(backup.index),'sw3',backup.index,()=>{
+      b.change('stp-bpdu','to SW1',null,{operation:'invalidate',kind:'table-delete'});
+      b.hit('stp-bpdu','to SW2',{fields:check(backup.index)});
+    });
+    b.episode(read(4),'sw3',null,()=>{
+      if(!rapid){
+        for(const value of ['Listening','Learning']){
+          state('to SW2','Root',value);
+          b.add('timer',{table,key:value,span:15,limit:15,unit:'s',result:'forward-delay'});
+        }
+      }
+      state('to SW2','Root','Forwarding',{result:rapid?'tree-fast-promote':'tree-delay-done'});
+    });
+  };
+
+  for(const id of ['aci-l2','aci-l3'])lesson[id]=(b,l)=>{
+    const routed=id==='aci-l3', a=l.packets[0].sample.aci, o=l.packets[3].sample.aci;
+    const bd=routed?'BD-App':'BD-Web', bdOut=routed?'BD-DB':bd, vrf='VRF-Prod';
+    const epg=routed?'EPG-App':'EPG-Web', epgOut=routed?'EPG-DB':epg;
+    const key=routed?a.dest:a.bm, tenant=routed?vrf:bd;
+    b.table('leafA','aci-class', [['VLAN 110',epg,bd,vrf]]);
+    b.table('leafA','aci-endpoint',[[key,tenant,a.tb,'Remote']]);
+    b.table('leafB','aci-endpoint',[[key,routed?vrf:bdOut,o.bm,`VLAN ${o.vlan} · Eth1/12`]]);
+    b.table('leafA','aci-policy',[[`${epg} → ${epgOut}`,routed?'UDP 50000':'Intra-EPG','Permit']]);
+    b.table('spine','aci-coop',[[key,tenant,a.tb,'Registered']]);
+    b.table('spine','aci-underlay',[[a.tb,'IS-IS','Leaf 102']]);
+    b.episode(after(0),'leafA',0,()=>{
+      const hdr=b.fields(0,'Ethernet II',['Source MAC','Destination MAC','VLAN ID']);
+      b.add('field-extract',{table:'aci-class',key:'VLAN 110',fields:hdr,interface:'Eth1/11'});
+      b.hit('aci-class','VLAN 110',{fields:hdr,result:'aci-classified'});
+      b.change('aci-endpoint',a.am,[a.am,bd,'Eth1/11','Local'],{fields:hdr.slice(0,1),key:a.am});
+      if(routed){
+        const ips=b.fields(0,'IPv4',['Source IP','Destination IP']);
+        b.change('aci-endpoint',a.a,[a.a,vrf,a.am,'Local'],{fields:ips.slice(0,1),key:a.a,result:'aci-ip-learn'});
+      }
+    });
+    b.episode(read(1),'spine',null,()=>{
+      const source=routed?a.a:a.am;
+      b.change('aci-coop',source,[source,tenant,a.ta,'Registered'],{key:source,result:'aci-coop-control'});
+    });
+    b.episode(read(1),'leafA',null,()=>{
+      const fields=routed?b.fields(0,'IPv4',['Destination IP']):b.fields(0,'Ethernet II',['Destination MAC']);
+      b.add('field-extract',{table:'aci-endpoint',key,fields,context:[tenant]});
+      b.hit('aci-endpoint',key,{fields,context:[tenant],result:routed?'aci-vrf-lookup':'aci-bd-lookup'});
+      b.hit('aci-policy',`${epg} → ${epgOut}`,{result:routed?'aci-contract-permit':'aci-intra-epg'});
+      b.add('action-select',{action:'PERMIT'});
+    });
+    b.episode(read(2),'leafA',null,()=>{
+      const fields=routed?b.fields(0,'IPv4',['TTL']):b.fields(0,'Ethernet II',['Destination MAC']);
+      b.add('encapsulate',{key:`${routed?'VRF':'BD'} VNID ${a.nv}`,fields,context:[a.ta+' → '+a.tb],
+        layers:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN','Tenant frame'],retain:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN'],
+        result:routed?'aci-vrf-vnid':'aci-bd-vnid',outputs:[1]});
+    });
+    // The substrate forwards this already-encapsulated packet, not the tenant frame.
+    b.episode(after(1),'spine',1,()=>{
+      const fields=b.fields(1,'Outer IPv4',['Destination IP']);
+      b.hit('aci-underlay',a.tb,{fields,result:'aci-outer-only',outputs:[2]});
+    });
+    b.episode(after(2),'leafB',2,()=>{
+      b.add('decapsulate',{key:String(a.nv),fields:b.fields(2,'VXLAN',['VNID']),layers:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN','Tenant frame'],retain:['Tenant frame']});
+      b.hit('aci-endpoint',key,{fields:routed?b.fields(2,'Inner IPv4',['Destination IP']):b.fields(2,'Inner Ethernet II',['Destination MAC']),context:[tenant],result:'aci-local-egress'});
+      b.add('header-rewrite',{rewrites:b.compare(0,3,[['Ethernet II','Destination MAC'],['Ethernet II','Source MAC'],['Ethernet II','VLAN ID'],['IPv4','TTL'],['IPv4','Destination IP']]),
+        action:`SEND VLAN ${o.vlan}`,result:routed?'aci-egress-routed':'aci-egress-bridged',outputs:[3]});
+    });
+    if(routed)b.episode(after(4),'leafA',4,()=>{
+      const fields=b.fields(4,'UDP',['Destination port']);
+      b.add('lookup-miss',{table:'aci-policy',key:fields[0].value,fields,
+        candidates:[row('permit',[`${epg} → ${epgOut}`,'UDP 50000','Permit'],'miss')],result:'aci-contract-no-match'});
+      b.add('packet-drop',{action:'DROP AT LEAF 101',result:'aci-no-vxlan'});
+    });
   };
   root.ExplorerProcessingLessons=lesson;
 })(globalThis);
@@ -3773,6 +4021,34 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     ipv4:['IPv4','IPv4'],prefix:['前綴','Prefix'],nextHop:['下一跳','Next hop'],dstMac:['目的 MAC','Destination MAC'],srcMac:['來源 MAC','Source MAC'],
     time:['時間','Time'],packet:['封包','Packet'],inside:['內部','Inside'],outside:['外部','Outside'],peer:['對端','Peer'],action:['動作','Action'],
     protocol:['協定','Protocol'],cost1:['第一跳成本','First-hop cost'],cost2:['第二跳成本','Second-hop cost'],cost:['累積成本','Total cost'],
+    'table-tree-root':['根橋／Instance','Root bridge by instance'],
+    'table-aci-class':['入口分類','Ingress classification'],
+    'table-aci-endpoint':['ACI Endpoint Table','ACI endpoint table'],
+    'table-aci-coop':['Spine COOP 登錄','Spine COOP repository'],
+    'table-aci-underlay':['Fabric Underlay','Fabric underlay'],
+    'table-aci-policy':['EPG 政策／Contract','EPG policy / contract'],
+    'result-tree-root':['此 Instance 的根橋','Root of this instance'],
+    'result-tree-sync':['同步其他非邊緣指定埠','Sync other designated non-edge ports'],
+    'result-tree-synced':['已同步，回送 Agreement','Synced: return Agreement'],
+    'result-tree-direct':['直接路徑成本較低','Lower cost on the direct path'],
+    'result-tree-bpdu-only':['收 BPDU，但不轉送資料','Receive BPDUs, do not forward data'],
+    'result-tree-fast-promote':['Alternate → Root／Forwarding','Alternate → root / forwarding'],
+    'result-tree-delay-done':['兩段 Forward Delay 已結束','Both Forward Delay phases completed'],
+    'result-aci-classified':['埠＋Access VLAN → EPG／BD／VRF','Port + access VLAN → EPG / BD / VRF'],
+    'result-aci-ip-learn':['在 VRF 學到來源 IP','Learn source IP in the VRF'],
+    'result-aci-coop-control':['控制面登錄；不是逐包查 COOP','Control-plane registration, not per-packet lookup'],
+    'result-aci-vrf-lookup':['VRF＋目的 IP → 遠端 TEP','VRF + destination IP → remote TEP'],
+    'result-aci-bd-lookup':['BD＋目的 MAC → 遠端 TEP','BD + destination MAC → remote TEP'],
+    'result-aci-contract-permit':['Contract 允許 UDP 50000','Contract permits UDP 50000'],
+    'result-aci-intra-epg':['本例同 EPG 允許','Same EPG: allowed in this example'],
+    'result-aci-vrf-vnid':['跨 BD 使用 VRF VNID','Inter-BD uses the VRF VNID'],
+    'result-aci-bd-vnid':['橋接使用 BD VNID','Bridging uses the BD VNID'],
+    'result-aci-outer-only':['Spine 查外層 TEP 位址','Spine forwards by outer TEP address'],
+    'result-aci-local-egress':['命中本地 Endpoint 與出口','Local endpoint and egress found'],
+    'result-aci-egress-routed':['重建出口 MAC；目的 IP 不變','Rewrite egress MAC; destination IP unchanged'],
+    'result-aci-egress-bridged':['只有 Access VLAN 改變；租戶 MAC 和 TTL 不變','Access VLAN changes; tenant MAC and TTL do not'],
+    'result-aci-contract-no-match':['UDP 50001 未命中允許規則','No permit matches UDP 50001'],
+    'result-aci-no-vxlan':['在入口 Leaf 丟棄；不封裝 VXLAN','Ingress leaf drop; no VXLAN encapsulation'],
     'kind-spf-expand':['建立 SPF Tree','Grow the SPF tree'],
     'spf-candidate':['候選','Candidate'],'spf-settled':['已入樹','In tree'],'spf-unseen':['尚未發現','Undiscovered'],
     'spf-parent':['父節點','Parent'],'spf-relax':['更新候選距離','Update candidate distance'],
@@ -5033,7 +5309,10 @@ globalThis.ExplorerSimplified = {
     'bgp-local':['prefix','asPath','nextHop'],'bgp-demo-in':['peer','LOCAL_PREF','asPath','nextHop'],'bgp-demo-local':['prefix','peer','nextHop'],tloc:['key','peer','protocol'],bfd:['key','status'],omp:['prefix','nextHop','status'],
     'stage-state':['key','status'],'wire-context':['key','details'],'ipv6-address':['ipv6','status'],'ipv6-router':['ipv6','time','prefix'],
     'ipv6-neighbor':['ipv6','mac','status'],'ntp-sample':['key','time'],'dnssec-chain':['key','status'],sad:['spi','protocol','status'],
-    'virtual-request':['key','details']};
+    'virtual-request':['key','details'],'tree-root':['Instance','Root','Bridge ID'],
+    'aci-class':['VLAN','EPG','BD','VRF'],'aci-endpoint':['Endpoint','Scope','Location','State'],
+    'aci-coop':['Endpoint','Scope','TEP','State'],'aci-underlay':['TEP','protocol','nextHop'],
+    'aci-policy':['EPG pair','Match','action']};
   const label=(t,key)=>{const value=t('proc-'+key);return value===`proc-${key}`?key:value;};
   const tableName=(t,id)=>label(t,'table-'+id);
   const status=(t,v)=>label(t,'status-'+v).replace(/^status-/, '');
@@ -5106,7 +5385,8 @@ globalThis.ExplorerSimplified = {
   }
   function entryTrace(e,fields,t,traces){
     const cells=values(e.table,e.change.after);
-    const previous=(e.candidates??[]).filter(r=>r.id!==e.change.key).map((r,i,a)=>row(e.table,r,t,i,a.length)).join('');
+    const previous=(e.candidates??[]).filter(r=>r.id!==e.change.key).map(r=>
+      `<tr data-row="${esc(r.id)}" data-match="context">${values(e.table,r.cells).map(v=>`<td dir="auto">${cell(v,t)}</td>`).join('')}</tr>`).join('');
     const context=e.table==='mac'?`<div class="process-entry-contexts"><span class="process-context"><small>${esc(label(t,'vlan'))}</small><bdi data-trace-context="0">${esc(cells[0])}</bdi></span><span class="process-context"><small>${esc(label(t,'port'))}</small><bdi data-trace-context="1">${esc(cells[3])}</bdi></span></div>`:'';
     const ink=traces.map((r,i)=>`<g data-entry-track="${i}" data-trace-source="${r.source}" data-trace-index="${r.index}" data-trace-cell="${r.cell}"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/>${signalToken(r.value,i)}</g>`).join('');
     return `<div class="process-entry-trace">${fields}${context}<div class="process-entry-gap"></div><section class="process-query" aria-label="${esc(tableName(t,e.table))}"><strong>${esc(tableName(t,e.table))}</strong><div class="process-table-scroll" tabindex="0" aria-label="${esc(tableName(t,e.table))}"><table><thead><tr>${cells.map((_,i)=>`<th scope="col">${esc(label(t,heads[e.table]?.[i]??'details'))}</th>`).join('')}</tr></thead><tbody><tr data-entry-slot="pending">${cells.map((x,i)=>`<td dir="auto"${traces.some(r=>r.cell===i)?` data-entry-target="${i}"`:''}><bdi class="process-entry-stored">${esc(x)}</bdi>${i===0?`<span class="process-entry-pending">${esc(label(t,'pendingEntry'))}</span>`:''}</td>`).join('')}</tr>${previous}</tbody></table></div></section><svg class="process-entry-ink" aria-hidden="true">${ink}</svg></div>`;
@@ -5509,7 +5789,7 @@ globalThis.ExplorerSimplified = {
     box.querySelector('[data-action=speed]').value=String(speeds[st.speed]);
   }
   function renderLegend(){
-    const main=st.lesson.demo?.forwarding?{violet:'ARP',green:t('demoData')}:st.lesson.demo?.control?{teal:'TCP',violet:t('demoHandshake'),green:t('demoProtected')}:
+    const main=st.lesson.id.startsWith('aci-')?{teal:'VXLAN',green:t('demoData')}:st.lesson.demo?.forwarding?{violet:'ARP',green:t('demoData')}:st.lesson.demo?.control?{teal:'TCP',violet:t('demoHandshake'),green:t('demoProtected')}:
       st.lesson.demo?{violet:st.lesson.id==='omp'?t('demoOmpControl'):t('demoControl'),green:st.lesson.id==='omp'?t('demoIpsec'):t('demoData')}:st.lesson.id==='erspan'?{green:t('erspanOriginal'),violet:t('erspanMirror')}:{blue:st.lesson.packets.some(p=>p.proto==='DNS')?'DNS':t('exchange'),green:st.lesson.packets.some(p=>p.proto==='TCP')?'TCP':t('control'),amber:t('request'),violet:t('response'),teal:st.lesson.packets.find(p=>p.color==='teal')?.proto||'UDP',slate:st.lesson.packets.find(p=>p.color==='slate')?.proto||t('exchange')};
     $('legend').innerHTML=Object.keys(main).filter(k=>st.lesson.packets.some(p=>p.color===k)).map(k=>`<span><i class="legend-dot c-${k}"></i>${esc(main[k])}</span>`).join('');
   }
@@ -5546,7 +5826,7 @@ globalThis.ExplorerSimplified = {
         tokens:world.querySelector('.network-tokens'),nodes:q('[data-node]',world),demoLinks:q('[data-demo-link]',world),demoStep:-2,flights:new Map(),cueKey:'',active:-2,
         pulses:world.querySelector('.network-pulses'),film:canvas.querySelector('.web-film'),dns:canvas.querySelector('.dns-result'),preview:canvas.querySelector('.browser-preview')};
       if(st.lesson.id==='erspan')net.labelBounds=[...world.querySelectorAll('.node-label,.node-address')].map(n=>n.getBBox());
-      if(layout.small&&st.lesson.id==='l2-forwarding'){
+      if(layout.small&&st.lesson.id==='l2-forwarding'||st.lesson.demo?.fitDuringFocus){
         const boxes=net.nodes.map(n=>n.getBBox());
         net.bounds={left:Math.min(...boxes.map(b=>b.x)),right:Math.max(...boxes.map(b=>b.x+b.width)),top:Math.min(...boxes.map(b=>b.y)),bottom:Math.max(...boxes.map(b=>b.y+b.height))};
       }
