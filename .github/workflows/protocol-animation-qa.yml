@@ -1,0 +1,43 @@
+name: Protocol animation QA
+on:
+  push:
+    branches: [enhancement/protocol-review-54]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/animation-first.cjs
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.51.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Per-lesson playback and evidence
+        run: python tests/per-lesson-qa.py
+        env:
+          BROWSER_EVIDENCE: artifacts/animation-qa
+      - name: Continuous playback and existing focused regression
+        if: always()
+        run: python tests/browser-review.py
+        env:
+          BROWSER_FULL_REPLAY: '1'
+          BROWSER_EVIDENCE: artifacts/browser-review
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: protocol-animation-evidence
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
