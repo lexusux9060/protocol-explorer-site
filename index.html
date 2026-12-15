@@ -609,6 +609,17 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 #canvas-flow .canvas-field-chip text{font:700 11px var(--mono);fill:var(--ink)}
 @media(prefers-reduced-motion:reduce){#canvas-flow .canvas-field-chip{display:none}}
 .process-scenario{border-inline-start:3px solid var(--blue);padding:4px 7px;background:var(--proc-weak);font-size:11px;font-weight:700;color:var(--ink)}
+/* NTP math is its own motion grammar: four timestamps, then two deltas,
+   then the calculated answer at the state boundary. */
+.ntp-calc{display:grid;gap:12px;padding:4px 2px;color:var(--ink);font:12px var(--mono)}
+.ntp-stamps,.ntp-terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.ntp-stamps>div,.ntp-terms>div,.ntp-answer{display:grid;gap:4px;padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:4px}
+.ntp-stamps>div{border-block-start:2px solid var(--blue)}
+.ntp-terms>div{opacity:clamp(.15,calc(var(--scan,0)*1.4 - var(--term-index)*.25),1);border-inline-start:3px solid var(--blue);transform:translateY(calc(5px * (1 - var(--draw,0))))}
+.ntp-answer{border-color:var(--green);visibility:hidden}
+[data-committed=true] .ntp-answer{visibility:visible;background:var(--proc-weak)}
+.ntp-answer strong{font-size:17px;color:var(--green)}
+@media(prefers-reduced-motion:reduce){.ntp-terms>div{transform:none;opacity:1}}
 </style>
 </head>
 <body>
@@ -2727,6 +2738,20 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.change('dns-cache',q.value,[q.value,answer.value.split(' · ').at(-1),'300 s'],{fields:[answer],key:q.value,traceEntry:true,result:'ttl-start'});
       b.add('egress-transmit',{action:'REPLY',outputs:[7]});
     });
+    // A separate teaching example extends the cache's lifetime without adding
+    // invented wire packets or changing the original response state.
+    b.table('dns','dns-cache-demo');
+    b.episode(after(7),'dns',7,()=>{
+      const scenario='Cache reuse / expiry*', table='dns-cache-demo', q=b.value(6,'DNS','Question');
+      const cached=b.entries('dns','dns-cache')[q];
+      b.change(table,q,cached.slice(),{scenario,result:'ttl-start'});
+      b.hit(table,q,{scenario,result:'dns-cache-reuse'});
+      b.add('action-select',{scenario,key:q,action:'REPLY FROM CACHE*',result:'dns-cache-reuse'});
+      b.add('timer',{scenario,table,key:q,span:300,limit:300,unit:'s',result:'dns-cache-expiry',duration:2100});
+      b.change(table,q,null,{scenario,result:'dns-cache-expiry'});
+      b.hit(table,q,{scenario,result:'miss'});
+      b.add('action-select',{scenario,key:q,action:'RESOLVE AGAIN*',result:'dns-cache-expiry'});
+    });
   };
   lesson.dhcp=b=>{
     const address=b.value(1,'DHCP','Your address'), client=b.value(0,'DHCP','Client MAC');
@@ -3370,8 +3395,13 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('field-extract',{table:t,fields:f,key:'T1 · T2 · T3 → T4*',result:'ntp-local'});
       const stamp=x=>Number(x.split('·').at(-1).trim().replace(/ s$/,''));
       const [t1,t2,t3]=f.map(x=>stamp(x.value)), t4=.1875;
-      b.change(t,'T4*',['T4*',`${t4} s`],{result:'ntp-local'});
-      b.add('table-lookup',{table:t,key:'θ / δ',candidates:[candidate('Offset',`${((t2-t1)+(t3-t4))/2} s*`,'selected'),candidate('Delay',`${(t4-t1)-(t3-t2)} s*`,'selected')],result:'ntp-local'});
+      for(const [i,stamp] of [t1,t2,t3,t4].entries())b.change(t,'T'+(i+1)+(i===3?'*':''),['T'+(i+1)+(i===3?'*':''),`${stamp} s`],{fields:i===3?[]:[f[i]],result:'ntp-local'});
+      const terms=[t2-t1,t3-t4,t4-t1,t3-t2];
+      const offset=(terms[0]+terms[1])/2, delay=terms[2]-terms[3];
+      b.add('action-select',{table:t,key:'θ = ((T2−T1)+(T3−T4))/2',ntpCalc:{stamps:[t1,t2,t3,t4],terms:terms.slice(0,2),mode:'offset',answer:offset},result:'ntp-local',duration:3000});
+      b.add('action-select',{table:t,key:'δ = (T4−T1)−(T3−T2)',ntpCalc:{stamps:[t1,t2,t3,t4],terms:terms.slice(2),mode:'delay',answer:delay},result:'ntp-local',duration:3000});
+      b.change(t,'Offset θ',['Offset θ',`${offset} s*`],{result:'ntp-local'});
+      b.change(t,'Delay δ',['Delay δ',`${delay} s*`],{result:'ntp-local'});
     });
   };
   lessons.pppoe=(b,l)=>{
@@ -4193,6 +4223,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     'result-mac-demo':['獨立教學情境，非封包擷取','Independent model, not captured traffic'],'result-mac-move':['同一 VLAN 的來源 MAC 改由新埠收到','Source MAC seen on a new port in the same VLAN'],'result-mac-hit-new-port':['查表使用新埠','Lookup now uses the new port'],'result-mac-demo-aging':['本例 300 秒無刷新，實際可設定','300 s without refresh in this example; configurable'],'result-mac-aged':['動態表項老化移除','Dynamic entry aged out'],
     'result-icmp-error-eligible':['示例假設符合 ICMP 錯誤回送條件','Example assumes ICMP error response is eligible'],'result-arp-demo-timeout':['示例解析逾時；重試與等待時間依平台','Example resolution timeout; timing is platform-specific'],
     'result-tcp-tx-planned':['已準備的傳送區間，隨後送出','Prepared send range, transmitted next'],'result-tcp-sack-received':['SACK 資訊不等於累積確認','SACK is not cumulative acknowledgment'],'result-tcp-still-outstanding':['此區間仍未確認','This range remains outstanding'],'result-tcp-cumulative':['累積 ACK 確認區間，釋放傳送緩衝','Cumulative ACK releases acknowledged send ranges'],
+    'table-dns-cache-demo':['DNS 快取（獨立情境）','DNS cache (separate example)'],'result-dns-cache-reuse':['有效快取命中，不重新查詢上游','Valid cache hit; no upstream resolution'],'result-dns-cache-expiry':['TTL 到期，移除表項並重新解析','TTL expires; remove entry and resolve again'],
     'result-dual-no-feasible':['最低成本候選不符合可行條件','Lowest-cost candidate fails feasibility condition'],'result-dual-query':['獨立模型：等待查詢回覆','Independent model: query/reply'],'result-dual-recomputed':['回覆完成後重新進入 Passive 並設定新 FD','After replies, return to Passive and set new FD'],
     'kind-path-compare':['比較候選路徑','Compare paths'], 'status-reserved*':['保留＊','Reserved*'],
     'status-buffered':['在緩衝區','Buffered'],'status-filled':['缺口已補齊','Gap filled'],'status-delivered':['已交付','Delivered'],
@@ -5389,7 +5420,7 @@ globalThis.ExplorerSimplified = {
     spf:['nextHop','cost1','cost2','cost'],'eigrp-topology':['peer','prefix','rd','cost'],dual:['prefix','status'],
     'stp-bpdu':['port','rootId','cost','bridgeId'],'stp-port':['port','entryType','status'],'bgp-in':['prefix','asPath','nextHop'],
     'bgp-local':['prefix','asPath','nextHop'],'bgp-demo-in':['peer','LOCAL_PREF','asPath','nextHop'],'bgp-demo-local':['prefix','peer','nextHop'],tloc:['key','peer','protocol'],bfd:['key','status'],omp:['prefix','nextHop','status'],
-    'mac-demo':['vlan','mac','entryType','port'],'fib-demo':['prefix','entryType','port','nextHop'],'failure-neighbor':['ipv4','port','status'],'dual-demo':['prefix','status'],'tcp-tx':['key','status'],
+    'mac-demo':['vlan','mac','entryType','port'],'fib-demo':['prefix','entryType','port','nextHop'],'failure-neighbor':['ipv4','port','status'],'dual-demo':['prefix','status'],'tcp-tx':['key','status'],'dns-cache-demo':['key','ipv4','time'],
     'stage-state':['key','status'],'wire-context':['key','details'],'ipv6-address':['ipv6','status'],'ipv6-router':['ipv6','time','prefix'],
     'ipv6-neighbor':['ipv6','mac','status'],'ntp-sample':['key','time'],'dnssec-chain':['key','status'],sad:['spi','protocol','status'],
     'virtual-request':['key','details'],'tree-root':['Instance','Root','Bridge ID'],
@@ -5495,6 +5526,11 @@ globalThis.ExplorerSimplified = {
     const changes=relax.map(v=>`<code data-spf-relax="${esc(v.to)}">${esc(v.to)}: ${v.value-v.cost} + ${v.cost} = <b>${v.value}</b>${v.prior!=null?` &lt; ${v.prior}`:''}</code>`).join('');
     return `<div class="spf-beat" data-spf-settled="${esc(focus)}"><svg viewBox="0 0 300 155" aria-hidden="true">${rails}${parents}${deltas}${dots}</svg><ul aria-label="${esc(label(t,'kind-spf-expand'))}">${list}</ul>${changes?`<div class="spf-math" aria-label="${esc(label(t,'spf-relax'))}">${changes}</div>`:''}</div>`;
   }
+  function renderNtp(c){
+    const offset=c.mode==='offset', pairs=offset?[[1,0],[2,3]]:[[3,0],[2,1]], names=['T1','T2','T3','T4*'];
+    const fmt=n=>String(Number(n.toFixed(8)));
+    return `<div class="ntp-calc" dir="ltr" data-mode="${esc(c.mode)}"><div class="ntp-stamps">${c.stamps.map((n,i)=>`<div><strong>${names[i]}</strong><bdi>${fmt(n)} s</bdi></div>`).join('')}</div><div class="ntp-terms">${pairs.map(([a,b],i)=>`<div style="--term-index:${i}"><bdi>${names[a]} − ${names[b]}</bdi><span>${fmt(c.stamps[a])} − ${fmt(c.stamps[b])}</span><strong>${fmt(c.terms[i])} s</strong></div>`).join('')}</div><div class="ntp-answer"><bdi>${offset?'θ':'δ'} = ${offset?'(' : ''}${fmt(c.terms[0])} ${offset?'+':'−'} (${fmt(c.terms[1])})${offset?') / 2':''}</bdi><strong>${fmt(c.answer)} s</strong></div></div>`;
+  }
   function visual(e,shown,language){
     const {t,field,actor}=language, candidates=e.candidates??[];
     const key=e.key??e.fields?.[0]?.value??e.change?.key??'';
@@ -5516,7 +5552,7 @@ globalThis.ExplorerSimplified = {
     const traceFields=entryFields(e,shown), trace=traceFields.length?entryTrace(e,fields,t,traceFields):'';
     const regular=`${fields}${connector}${rewrite}${receiveRange(e.rangeBefore??e.range,t)}${transition}${timer}${branchView(e,t)}${query}`;
     const lookup=!trace&&e.table&&key&&['table-lookup','lookup-miss','best-match'].includes(e.kind)&&query;
-    const body=e.spfTree?renderSpfTree(e.spfTree,t):trace||(!lookup?regular:`<div class="process-lookup-trace" data-lookup-done="false">${regular}<svg class="process-lookup-ink" aria-hidden="true"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/>${signalToken(String(key),0)}</svg></div>`);
+    const body=e.ntpCalc?renderNtp(e.ntpCalc):e.spfTree?renderSpfTree(e.spfTree,t):trace||(!lookup?regular:`<div class="process-lookup-trace" data-lookup-done="false">${regular}<svg class="process-lookup-ink" aria-hidden="true"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/>${signalToken(String(key),0)}</svg></div>`);
     return `<div class="process-scene" data-scene="${esc(e.id)}" data-kind="${esc(e.kind)}" data-port-matrix="${e.table==='ports'&&candidates.length>0}" data-observed="${e.retainDrop!=null}"><div class="process-scene-title"><strong>${esc(actor(e.device))}</strong>${e.interface?`<code>${esc(e.interface)}</code>`:''}<span>${esc(label(t,'kind-'+e.kind))}</span>${sourceTime}${sampleRef(e,shown,t)}</div><div class="process-scene-body">${e.scenario?`<div class="process-scenario" dir="auto">${esc(e.scenario)} · ${esc(label(t,'scenario-model'))}</div>`:''}${layout}${body}</div><div class="process-outcome">${action}${info}${outputs}</div></div>`;
   }
   const operation=(t,v)=>label(t,'operation-'+v).replace(/^operation-/,'').toUpperCase();
