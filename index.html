@@ -6738,7 +6738,14 @@ globalThis.ExplorerSimplified = {
   }
   function choose(id,i=null,origin='nav'){
     const lesson=byId.get(id); if(!lesson)return;
-    if(lesson===st.lesson&&i===null&&origin==='nav') {st.opened=!st.opened;renderCatalog(true);return;}
+    if(lesson===st.lesson&&i===null&&origin==='nav') {
+      // On phones the catalog is a modal-like drawer. Selecting the current
+      // lesson must dismiss it just like selecting any other lesson; otherwise
+      // the drawer covers the lesson's playback controls.
+      if(narrow.matches&&st.catalog){st.opened=true;st.catalog=false;renderCatalog(true);applyMode();$('toggle-catalog').focus({preventScroll:true});}
+      else {st.opened=!st.opened;renderCatalog(true);}
+      return;
+    }
     pause();closeInspector(false);st.lesson=lesson;st.opened=true;st.scope=null;
     if(origin!=='nav'&&st.filter!=='all'&&st.filter!==lesson.category)st.filter='all';
     constructEvents();showEvent(-1,false,false);st.shown=-1;
