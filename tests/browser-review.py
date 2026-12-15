@@ -6,7 +6,16 @@ import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-URL = (Path(__file__).resolve().parents[1] / "index.html").as_uri()
+HTML = Path(__file__).resolve().parents[1] / "index.html"
+URL = HTML.as_uri()
+
+def open_app(page):
+    # Local sandbox browser may prohibit file: navigation; inline the identical
+    # single-file artifact in an isolated context, without fetching external URLs.
+    if os.environ.get("BROWSER_INLINE_HTML") == "1":
+        page.set_content(HTML.read_text(encoding="utf-8"), wait_until="domcontentloaded")
+    else:
+        page.goto(URL)
 
 def seek(page, n):
     page.locator("#process-seek").evaluate(
@@ -22,6 +31,8 @@ def choose(page, lesson):
         page.locator("#toggle-catalog").click()
     page.locator(f'#catalog [data-lesson="{lesson}"]').click()
     page.locator(f'#stage[data-active-lesson="{lesson}"]').wait_for()
+    if page.evaluate("matchMedia('(max-width: 760px)').matches"):
+        assert not page.locator("#sidebar").is_visible(), "Mobile drawer must dismiss after selecting a lesson"
     page.locator("#network").scroll_into_view_if_needed()
 
 def boundary(page, selector):
@@ -51,7 +62,7 @@ def page_for(browser, width, height, errors):
     page.set_default_timeout(6500)
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("http**/*", lambda route: route.abort())
-    page.goto(URL)
+    open_app(page)
     page.add_style_tag(content="#caption-detail, .decision-log {visibility:hidden !important}")
     return page
 
@@ -160,7 +171,7 @@ def full_replay(browser, errors):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("http**/*", lambda route: route.abort())
     page.clock.install()
-    page.goto(URL)
+    open_app(page)
     page.locator("#controls select").select_option("2")
     ids = page.locator("#catalog [data-lesson]").evaluate_all("(els)=>els.map(e=>e.dataset.lesson)")
     assert len(set(ids)) == 54
