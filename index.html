@@ -608,6 +608,7 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 #canvas-flow .canvas-field-chip rect{fill:var(--paper);stroke:var(--blue);stroke-width:1.3}
 #canvas-flow .canvas-field-chip text{font:700 11px var(--mono);fill:var(--ink)}
 @media(prefers-reduced-motion:reduce){#canvas-flow .canvas-field-chip{display:none}}
+.process-scenario{border-inline-start:3px solid var(--blue);padding:4px 7px;background:var(--proc-weak);font-size:11px;font-weight:700;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -2551,6 +2552,23 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     b.episode(after(4),'hostA',4,()=>arpReceive(b,4,'arp','eth0'));
     b.episode({before:5},'hostA',4,()=>b.hit('arp',b.value(4,'ARP','Sender IP'),{interface:'eth0'}));
     b.episode(after(6),'hostB',6,()=>b.add('header-parse',{fields:b.fields(6,IP,['Destination IP','TTL']),result:'same-frame',action:'DELIVER UDP'}));
+    // Separate model: not another decoded packet.
+    const bridgeInfo=root.ExplorerBridges[l.id], sw=bridgeInfo.switch, ports=bridgeInfo.ports;
+    const a=lower(b.value(0,ETH,'Source MAC')), z=lower(b.value(3,ETH,'Source MAC')), key=`10/${a}`;
+    b.table(sw,'mac-demo',[[key,a,'Dynamic','p1'],[`10/${z}`,z,'Dynamic','p2']]);
+    b.episode(read(4),sw,null,()=>{
+      const scenario='MAC move / aging*', table='mac-demo', opts={scenario};
+      b.add('action-select',{...opts,table,key:a,context:['VLAN 10','p1 → p3'],action:'SAME SOURCE ON NEW PORT',result:'mac-demo'});
+      const moved=switchDecision({ports,peer:'hostC',source:a,target:z,entries:b.current(table)});
+      ensure(moved.learn?.[3]==='p3','MAC move to receiving port');
+      b.change(table,key,[key,...moved.learn.slice(1)],{...opts,key,context:['VLAN 10','p3'],result:'mac-move',duration:2200});
+      b.hit(table,key,{...opts,result:'mac-hit-new-port'});
+      b.add('timer',{...opts,table,key,span:300,limit:300,unit:'s',result:'mac-demo-aging',duration:1900});
+      b.change(table,key,null,{...opts,operation:'delete',result:'mac-aged'});
+      const decision=switchDecision({ports,peer:'hostB',source:z,target:a,entries:b.current(table)});
+      b.hit(table,key,{...opts,result:'miss'});
+      b.add('packet-replicate',{...opts,table:'ports',interface:decision.port,ports:decision.egress,candidates:decision.candidates,action:decision.action,result:'unknown-unicast',duration:2400});
+    });
   };
   lesson.ethernet=(b,l)=>{
     const gateway=b.value(9,ETH,'Destination MAC');
@@ -2612,12 +2630,35 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('egress-transmit',{interface:'right',ports:['right'],outputs:[5],action:'FORWARD'});
     });
     b.episode(after(5),'hostB',5,()=>b.add('header-parse',{fields:b.fields(5,IP,['Destination IP','TTL']),result:'local-target',action:'DELIVER UDP'}));
+    b.table('r1','fib-demo',routes.filter(r=>r[1]==='Connected'));b.table('r1','failure-neighbor');
+    b.episode(read(5),'r1',null,()=>{
+      const table='fib-demo', noRoute='No route*', unknown='203.0.113.20';
+      const no=ipv4Lookup(unknown,Object.values(b.current(table)));
+      ensure(!no.selected,'independent no-default fixture');
+      b.add('table-lookup',{scenario:noRoute,table,key:unknown,candidates:no.candidates,result:'miss'});
+      b.add('packet-drop',{scenario:noRoute,table,key:unknown,action:'DROP',result:'no-route',branches:[{title:'R1',nodes:[unknown],result:'dropped',tone:'neutral'}]});
+      b.add('action-select',{scenario:noRoute,action:'ICMP 3 / 0*',result:'icmp-error-eligible'});
+      const ttl='TTL expired*';
+      b.add('header-rewrite',{scenario:ttl,key:'TTL',rewrites:[{label:'TTL',values:['1','0']}],result:'ttl-expired'});
+      b.add('packet-drop',{scenario:ttl,action:'DROP',result:'ttl-expired',branches:[{title:'R1',nodes:['TTL 0'],result:'dropped',tone:'neutral'}]});
+      b.add('action-select',{scenario:ttl,action:'ICMP 11 / 0*',result:'icmp-error-eligible'});
+      const arp='Unresolved neighbor*', address='198.51.100.99';
+      const selected=ipv4Lookup(address,Object.values(b.current(table)));
+      b.add('best-match',{scenario:arp,table,key:address,candidates:selected.candidates,selected:selected.selected[0],result:'longest'});
+      b.hit('failure-neighbor',address,{scenario:arp,result:'unresolved'});
+      b.change('failure-neighbor',address,[address,'right','Pending'],{scenario:arp,kind:'state-transition',result:'local-broadcast'});
+      b.add('action-select',{scenario:arp,interface:'right',ports:['right'],key:address,action:'ARP REQUEST*',result:'local-broadcast'});
+      b.add('timer',{scenario:arp,key:address,span:3,limit:3,unit:'s',result:'arp-demo-timeout',duration:1900});
+      b.change('failure-neighbor',address,[address,'right','Failed'],{scenario:arp,kind:'state-transition',result:'arp-demo-timeout'});
+      b.add('packet-drop',{scenario:arp,key:address,action:'DROP',result:'arp-demo-timeout',branches:[{title:'R1',nodes:[address],result:'dropped',tone:'neutral'}]});
+      b.add('action-select',{scenario:arp,action:'ICMP 3 / 1*',result:'icmp-error-eligible'});
+    });
   };
 
   const state=(b,t,k,v,extra={})=>b.change(t,k,[k,v],{kind:'state-transition',...extra});
   lesson.tcp=(b,l)=>{
     b.table('client','tcp-state',[['Connection','CLOSED']]);b.table('web','tcp-state',[['Connection','LISTEN']]);
-    b.table('client','rx-buffer');b.table('web','rto');
+    b.table('client','rx-buffer');b.table('web','rto');b.table('web','tcp-tx');
     const connection=(at,device,n,value,extra={})=>b.episode(at,device,at.before!=null?null:n,()=>
       state(b,'tcp-state','Connection',value,{fields:b.fields(n,'TCP',['Flags','Sequence','Acknowledgement']),...extra}));
     connection(before(0),'client',0,'SYN-SENT',{outputs:[0],result:'tcp-active-open'});
@@ -2631,6 +2672,11 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const [lo,hi,ack]=[num(5,'Sequence'),num(6,'Sequence'),num(9,'Acknowledgement')];
     const blocks=(a,b)=>[{from:lo,to:hi,status:a},{from:hi,to:ack,status:b}];
     const observed=blocks('missing','received'), gap=blocks('missing','buffered'), delivered=blocks('filled','delivered');
+    const first=`[${lo}, ${hi})`, second=`[${hi}, ${ack})`;
+    b.episode(before(5),'web',null,()=>{
+      b.change('tcp-tx',first,[first,'Prepared'],{key:first,result:'tcp-tx-planned'});
+      b.change('tcp-tx',second,[second,'Prepared'],{key:second,result:'tcp-tx-planned'});
+    });
     b.episode(after(6),'client',6,()=>{
       const fields=b.fields(6,'TCP',['Sequence']);
       b.add('field-extract',{table:'rx-buffer',fields,key:`[${hi}, ${ack})`});
@@ -2639,7 +2685,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('action-select',{range:gap,action:`ACK ${lo} + SACK [${hi}, ${ack})`,outputs:[7]});
     });
     b.episode(after(7),'web',7,()=>{
-      b.add('header-parse',{fields:b.fields(7,'TCP',['Acknowledgement','Window','Options']),result:'not-fast-retry'});
+      const fields=b.fields(7,'TCP',['Acknowledgement','Window','Options']);
+      b.add('header-parse',{fields,result:'not-fast-retry'});
+      b.change('tcp-tx',first,[first,'Outstanding'],{result:'tcp-still-outstanding'});
+      b.change('tcp-tx',second,[second,'SACKed · not cumulatively ACKed'],{fields,result:'tcp-sack-received'});
+      b.hit('tcp-tx',second,{fields,key:second,result:'tcp-sack-received'});
+      b.hit('tcp-tx',first,{key:first,result:'tcp-still-outstanding'});
       const {after:failed,timeout}=l.packets[8].wire;
       b.add('timer',{table:'rto',key:`#${failed+1}`,span:timeout,limit:timeout,unit:'ms',result:'sample-rto',outputs:[8],action:'RETRANSMIT'});
       b.change('rto',`#${failed+1}`,[`#${failed+1}`,`${timeout} ms`,'expired']);
@@ -2648,6 +2699,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.hit('rx-buffer',`[${hi}, ${ack})`,{fields:b.fields(8,'TCP',['Sequence']),range:gap});
       b.change('rx-buffer',`[${hi}, ${ack})`,null,{operation:'deliver',kind:'table-delete',result:'gap-closed',rangeBefore:gap,range:delivered});
       b.add('action-select',{range:delivered,action:`ACK ${ack}`,outputs:[9]});
+    });
+    b.episode(after(9),'web',9,()=>{
+      const fields=b.fields(9,'TCP',['Acknowledgement','Window']);
+      b.add('field-extract',{table:'tcp-tx',fields,key:`ACK ${ack}`,result:'tcp-cumulative'});
+      b.change('tcp-tx',first,null,{fields,result:'tcp-cumulative'});
+      b.change('tcp-tx',second,null,{fields,result:'tcp-cumulative'});
     });
     ensure(num(11,'Acknowledgement')===num(10,'Sequence')+1&&num(13,'Acknowledgement')===num(12,'Sequence')+1,'TCP FIN sequence space');
     connection(before(10),'client',10,'FIN-WAIT-1',{outputs:[10],result:'tcp-local-close'});
@@ -2853,7 +2910,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
   };
   lesson.eigrp=(b,l)=>{
     const prefix='203.0.113.0/24', fd=20;
-    b.table('r1','neighbors');b.table('r1','eigrp-topology');b.table('r1','dual');
+    b.table('r1','neighbors');b.table('r1','eigrp-topology');b.table('r1','dual');b.table('r1','rib');b.table('r1','fib');b.table('r1','dual-demo');
     for(const [n,peer] of [[0,'r2'],[1,'r3']])b.episode(after(n),'r1',n,()=>{
       const fields=b.fields(n,'EIGRP',['AS number','Hold time']);
       b.change('neighbors',peer,[peer,fields[0].value,fields[1].value],{fields,result:'neighbor'});
@@ -2866,13 +2923,32 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const cs=b.rowList('r1','eigrp-topology','r2').map(r=>r.id==='r3'?{...r,status:r.cells[2]<fd?'match':'miss'}:r);
       b.add('best-match',{table:'eigrp-topology',key:`RD < FD (${fd})`,candidates:cs,selected:'r2',result:'feasible'});
       state(b,'dual',prefix,'Passive · R2 · FD 20');
+      const route=[prefix,'EIGRP','r2','r2'];
+      b.change('rib',prefix,route,{operation:'install',result:'control-only'});
+      b.change('fib',prefix,route,{operation:'install',result:'control-only'});
+    });
+    b.episode(before(4),'r1',null,()=>{
+      b.hit('fib',prefix);b.add('egress-transmit',{ports:['r2'],outputs:[4],action:'FORWARD'});
     });
     b.episode(read(4),'r1',null,()=>{
       b.change('neighbors','r2',null,{operation:'invalidate',kind:'table-delete',result:'link-down'});
       b.change('eigrp-topology','r2',null,{operation:'withdraw',kind:'table-delete'});
       const candidate=b.entries('r1','eigrp-topology').r3;ensure(candidate[2]<fd&&l.packets[5].via.includes(candidate[0]),'EIGRP feasible backup');
       b.add('best-match',{table:'eigrp-topology',key:`${candidate[2]} < ${fd}`,candidates:b.rowList('r1','eigrp-topology','r3'),selected:'r3',result:'feasible'});
-      state(b,'dual',prefix,'Passive · R3 · Dist 30 / FD 20',{result:'no-query',outputs:[5]});
+      state(b,'dual',prefix,'Passive · R3 · Dist 30 / FD 20',{result:'no-query'});
+      const route=[prefix,'EIGRP','r3','r3'];
+      b.change('rib',prefix,route,{operation:'install',result:'control-only'});
+      b.change('fib',prefix,route,{operation:'install',result:'control-only'});
+      b.hit('fib',prefix);b.add('egress-transmit',{ports:['r3'],outputs:[5],action:'FORWARD'});
+    });
+    b.episode(read(5),'r1',null,()=>{
+      const scenario='No feasible successor*',table='dual-demo';
+      b.change(table,prefix,[prefix,'Passive · FD 20 · R2 lost'],{scenario,kind:'state-transition'});
+      b.add('table-lookup',{scenario,table,key:'RD 25 < FD 20?',candidates:[row('R3',['R3','RD 25 ≥ FD 20'],'miss')],result:'dual-no-feasible'});
+      b.change(table,prefix,[prefix,'Active · await R3 Reply'],{scenario,kind:'state-transition',result:'dual-no-feasible'});
+      b.add('action-select',{scenario,action:'QUERY*',branches:[{title:'R3',nodes:['R1 → R3'],result:'selected',tone:'neutral'}],result:'dual-query'});
+      b.add('action-select',{scenario,action:'REPLY*',branches:[{title:'R1',nodes:['R3 → R1 · distance 40*'],result:'selected',tone:'neutral'}],result:'dual-query'});
+      b.change(table,prefix,[prefix,'Passive · R3 · FD 40*'],{scenario,kind:'state-transition',result:'dual-recomputed'});
     });
   };
   lesson.stp=b=>{
@@ -4010,6 +4086,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     return [id,{...v,base:v.network}];
   }));
   const processing={
+    'scenario-model':['獨立教學情境，非封包擷取','Independent teaching model, not a packet capture'],
     mode:['播放深度','Playback depth'],basic:['基本','Basic'],deep:['深入處理','Deep Dive'],device:['設備狀態','Device state'],selectDevice:['設備','Device'],
     logical:['邏輯處理流程','Logical processing'],clock:['教學時間','Presentation'],snapshot:['目前教學時間點的模擬狀態，非實機輸出。','Simulated state at the current presentation time; not device output.'],
     wire:['觸發樣本的封包時間','Trigger packet sample time'],seek:['教學事件進度','Seek presentation event'],prev:['上一個事件','Previous event'],next:['下一個事件','Next event'],single:['單步播放下一個事件','Play the next event'],
@@ -4112,6 +4189,11 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     'result-no-other-path':['沒有替代路徑','No alternative path'],'result-semantic-only':['邏輯資料，非密文解碼','Logical data; not decrypted'],'result-assumed-up':['本例假設 BFD 已 Up','BFD assumed up in this example'],
     'result-no-aar':['資料平面，不經 Controller；未啟用 AAR','Data plane bypasses Controller; no AAR'],'result-tloc-unchanged':['撤回前綴，TLOC 不變','Withdraw prefix; TLOC unchanged'],
     session:['工作階段','Session'],ipv6:['IPv6','IPv6'],spi:['SPI','SPI'],prepared:['待送出','Prepared'], 'branch-frame':['訊框','Frame'], 'path-cost':['候選路徑成本','Path costs'],
+    'table-mac-demo':['MAC 表（獨立情境）','MAC table (separate example)'],'table-fib-demo':['FIB（無預設路由示例）','FIB (no default route example)'],'table-failure-neighbor':['鄰居解析（獨立情境）','Neighbor resolution (separate example)'],'table-dual-demo':['DUAL（獨立情境）','DUAL (separate example)'],'table-tcp-tx':['傳送端未確認資料','Sender outstanding data'],
+    'result-mac-demo':['獨立教學情境，非封包擷取','Independent model, not captured traffic'],'result-mac-move':['同一 VLAN 的來源 MAC 改由新埠收到','Source MAC seen on a new port in the same VLAN'],'result-mac-hit-new-port':['查表使用新埠','Lookup now uses the new port'],'result-mac-demo-aging':['本例 300 秒無刷新，實際可設定','300 s without refresh in this example; configurable'],'result-mac-aged':['動態表項老化移除','Dynamic entry aged out'],
+    'result-icmp-error-eligible':['示例假設符合 ICMP 錯誤回送條件','Example assumes ICMP error response is eligible'],'result-arp-demo-timeout':['示例解析逾時；重試與等待時間依平台','Example resolution timeout; timing is platform-specific'],
+    'result-tcp-tx-planned':['已準備的傳送區間，隨後送出','Prepared send range, transmitted next'],'result-tcp-sack-received':['SACK 資訊不等於累積確認','SACK is not cumulative acknowledgment'],'result-tcp-still-outstanding':['此區間仍未確認','This range remains outstanding'],'result-tcp-cumulative':['累積 ACK 確認區間，釋放傳送緩衝','Cumulative ACK releases acknowledged send ranges'],
+    'result-dual-no-feasible':['最低成本候選不符合可行條件','Lowest-cost candidate fails feasibility condition'],'result-dual-query':['獨立模型：等待查詢回覆','Independent model: query/reply'],'result-dual-recomputed':['回覆完成後重新進入 Passive 並設定新 FD','After replies, return to Passive and set new FD'],
     'kind-path-compare':['比較候選路徑','Compare paths'], 'status-reserved*':['保留＊','Reserved*'],
     'status-buffered':['在緩衝區','Buffered'],'status-filled':['缺口已補齊','Gap filled'],'status-delivered':['已交付','Delivered'],
     trigger:['觸發','Trigger'],'pendingEntry':['待寫入表項','Pending entry'],'cache-slot':['待寫入快取','Cache slot'],'pending-send':['待送出','Ready to send'],
@@ -5307,6 +5389,7 @@ globalThis.ExplorerSimplified = {
     spf:['nextHop','cost1','cost2','cost'],'eigrp-topology':['peer','prefix','rd','cost'],dual:['prefix','status'],
     'stp-bpdu':['port','rootId','cost','bridgeId'],'stp-port':['port','entryType','status'],'bgp-in':['prefix','asPath','nextHop'],
     'bgp-local':['prefix','asPath','nextHop'],'bgp-demo-in':['peer','LOCAL_PREF','asPath','nextHop'],'bgp-demo-local':['prefix','peer','nextHop'],tloc:['key','peer','protocol'],bfd:['key','status'],omp:['prefix','nextHop','status'],
+    'mac-demo':['vlan','mac','entryType','port'],'fib-demo':['prefix','entryType','port','nextHop'],'failure-neighbor':['ipv4','port','status'],'dual-demo':['prefix','status'],'tcp-tx':['key','status'],
     'stage-state':['key','status'],'wire-context':['key','details'],'ipv6-address':['ipv6','status'],'ipv6-router':['ipv6','time','prefix'],
     'ipv6-neighbor':['ipv6','mac','status'],'ntp-sample':['key','time'],'dnssec-chain':['key','status'],sad:['spi','protocol','status'],
     'virtual-request':['key','details'],'tree-root':['Instance','Root','Bridge ID'],
@@ -5316,7 +5399,7 @@ globalThis.ExplorerSimplified = {
   const label=(t,key)=>{const value=t('proc-'+key);return value===`proc-${key}`?key:value;};
   const tableName=(t,id)=>label(t,'table-'+id);
   const status=(t,v)=>label(t,'status-'+v).replace(/^status-/, '');
-  const values=(name,cells)=>name==='mac'?[cells[0].split('/')[0],...cells.slice(1)]:name==='bgp-demo-in'?[cells[0],...cells.slice(2)]:cells;
+  const values=(name,cells)=>['mac','mac-demo'].includes(name)?[cells[0].split('/')[0],...cells.slice(1)]:name==='bgp-demo-in'?[cells[0],...cells.slice(2)]:cells;
   const cell=(v,t)=>esc(typeof v==='string'&&['forwarding','blocking','resolved','missing','received','out-of-order','bound','member','expired','pending','allocated','available*','offered*','reserved*','prelearned','down'].includes(v)?status(t,v):v);
   const row=(name,d,t,i,n)=>{
     const symbol=['selected','match'].includes(d.status)?icon('check'):d.status==='context'?'':icon('x');
@@ -5434,7 +5517,7 @@ globalThis.ExplorerSimplified = {
     const regular=`${fields}${connector}${rewrite}${receiveRange(e.rangeBefore??e.range,t)}${transition}${timer}${branchView(e,t)}${query}`;
     const lookup=!trace&&e.table&&key&&['table-lookup','lookup-miss','best-match'].includes(e.kind)&&query;
     const body=e.spfTree?renderSpfTree(e.spfTree,t):trace||(!lookup?regular:`<div class="process-lookup-trace" data-lookup-done="false">${regular}<svg class="process-lookup-ink" aria-hidden="true"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/>${signalToken(String(key),0)}</svg></div>`);
-    return `<div class="process-scene" data-scene="${esc(e.id)}" data-kind="${esc(e.kind)}" data-port-matrix="${e.table==='ports'&&candidates.length>0}" data-observed="${e.retainDrop!=null}"><div class="process-scene-title"><strong>${esc(actor(e.device))}</strong>${e.interface?`<code>${esc(e.interface)}</code>`:''}<span>${esc(label(t,'kind-'+e.kind))}</span>${sourceTime}${sampleRef(e,shown,t)}</div><div class="process-scene-body">${layout}${body}</div><div class="process-outcome">${action}${info}${outputs}</div></div>`;
+    return `<div class="process-scene" data-scene="${esc(e.id)}" data-kind="${esc(e.kind)}" data-port-matrix="${e.table==='ports'&&candidates.length>0}" data-observed="${e.retainDrop!=null}"><div class="process-scene-title"><strong>${esc(actor(e.device))}</strong>${e.interface?`<code>${esc(e.interface)}</code>`:''}<span>${esc(label(t,'kind-'+e.kind))}</span>${sourceTime}${sampleRef(e,shown,t)}</div><div class="process-scene-body">${e.scenario?`<div class="process-scenario" dir="auto">${esc(e.scenario)} · ${esc(label(t,'scenario-model'))}</div>`:''}${layout}${body}</div><div class="process-outcome">${action}${info}${outputs}</div></div>`;
   }
   const operation=(t,v)=>label(t,'operation-'+v).replace(/^operation-/,'').toUpperCase();
   function trail(path,pulse){
