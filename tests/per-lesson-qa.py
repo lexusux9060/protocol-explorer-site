@@ -67,9 +67,11 @@ def main():
                         assert scene.get_attribute("data-committed")=="false",(lesson,beat,"early commit")
                         capture=beat==preferred or bool(beat["scenario"]) or beat["kind"]=="path-compare"
                         if capture:
+                            button.evaluate("(b)=>b.click()")
                             path=OUTPUT/f"{label}-{lesson}-{beat['n']}-before.png"
                             page.locator("#network").screenshot(path=path,animations="disabled")
                             entry["shots"].append(path.name)
+                            button.evaluate("(b)=>b.click()")
                         page.clock.fast_forward(round(beat["duration"]*.48))
                         assert scene.get_attribute("data-scene")==beat["id"],(lesson,beat,"unexpected event")
                         assert scene.get_attribute("data-committed")=="true",(lesson,beat,"late commit")
