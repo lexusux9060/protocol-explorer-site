@@ -3028,6 +3028,17 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
   lesson.bgp=b=>{
     b.table('isp','bgp-in');b.table('isp','bgp-local');b.table('isp','wire-context');
     b.table('isp','bgp-demo-in');b.table('isp','bgp-demo-local');
+    b.table('isp','bgp-fsm',[['transit','Idle']]);b.table('transit','bgp-fsm',[['isp','Idle']]);
+    b.episode(before(0),'isp',null,()=>state(b,'bgp-fsm','transit','Connect',{result:'bgp-tcp'}));
+    for(const [device,peer] of [['isp','transit'],['transit','isp']])b.episode(after(2),device,2,()=>state(b,'bgp-fsm',peer,'OpenSent',{fields:b.fields(2,'TCP',['Flags']),result:'bgp-open'}));
+    for(const [n,device,peer] of [[3,'transit','isp'],[4,'isp','transit']])b.episode(after(n),device,n,()=>{
+      const f=b.fields(n,'BGP',['Version','AS number','Hold time','BGP Identifier']);
+      const hold=Math.min(parseInt(b.value(3,'BGP','Hold time')),parseInt(b.value(4,'BGP','Hold time')));
+      b.add('header-parse',{table:'bgp-fsm',fields:f,result:'bgp-open'});
+      b.add('action-select',{table:'bgp-fsm',key:'Hold time',context:[String(hold)+' s'],result:'bgp-hold'});
+      state(b,'bgp-fsm',peer,'OpenConfirm',{result:'bgp-keepalive'});
+    });
+    for(const [n,device,peer] of [[5,'isp','transit'],[6,'transit','isp']])b.episode(after(n),device,n,()=>state(b,'bgp-fsm',peer,'Established',{fields:b.fields(n,'BGP',['Message type']),result:'bgp-established'}));
     b.episode(after(8),'isp',8,()=>{
       const fields=b.fields(8,'BGP',['NLRI','AS_PATH','NEXT_HOP']);const [prefix,path,next]=fields.map(f=>f.value);
       b.add('field-extract',{table:'bgp-in',fields,key:prefix});
@@ -3088,7 +3099,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.change('omp-fib',prefix,[prefix,tloc,'IPsec tunnel*'],{operation:'install',result:'control-only'});
     });
     b.episode(before(4),'edgeB',null,()=>{
-      b.hit('omp-fib',prefix);b.hit('bfd',tloc,{result:'assumed-up'});b.add('encapsulate',{layers:['Service IP*','IPsec*','Transport IP*'],retain:['IPsec*','Transport IP*'],key:tloc,result:'semantic-only'});b.add('egress-transmit',{action:'EDGE → EDGE',ports:['IPsec'],outputs:[4],result:'no-aar'});
+      b.hit('omp-fib',prefix);b.hit('bfd',tloc,{result:'assumed-up'});b.add('encapsulate',{layers:['Transport IP*','IPsec*','Service IP*'],retain:['IPsec*','Transport IP*'],key:tloc,result:'semantic-only'});b.add('egress-transmit',{action:'EDGE → EDGE',ports:['IPsec'],outputs:[4],result:'no-aar'});
     });
     b.episode(after(6),'edgeB',6,()=>{
       for(const table of ['omp','omp-rib','omp-fib'])b.change(table,prefix,null,{operation:'withdraw',kind:'table-delete',result:'tloc-unchanged'});
@@ -3279,6 +3290,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     ok(finished.from==='client'&&finished.to===server&&finished.tag==='FINISHED','TLS client Finished');
     p.init('client',{[key]:'Await ServerHello'});p.init(server,{[key]:'Await client Finished*'});
     p.result(hello,key,'Handshake keys · server flight*',record,{result:'legacy-not-version'});
+    b.table('client','tls-auth',[['Certificate chain','Pending*'],['CertificateVerify','Pending*'],['Finished','Pending*']]);
+    p.received(serverFinished,()=>{
+      const scenario='Server authentication*';
+      for(const [id,value] of [['Certificate chain','Trusted chain / identity*'],['CertificateVerify','Transcript signature valid*'],['Finished','Transcript MAC valid*']]){
+        b.hit('tls-auth',id,{scenario,result:'tls-auth-modeled'});
+        b.change('tls-auth',id,[id,value],{scenario,kind:'state-transition',result:'tls-auth-modeled'});
+      }
+    });
     p.result(serverFinished,key,'Server Finished verified*',record,{result:serverFinished===hello?'tls-flight-abridged':opaque,outputs:[clientFinished]});
     // TLS 1.3: the client verifies the server first, then sends its own Finished.
     // “Verified” is the success path of this teaching model, not a claim of decrypted/verified sample bytes.
@@ -3379,7 +3398,9 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const router=b.value(2,'IPv6','Source IP');
     b.table('client','ipv6-address',[[ll,'Tentative']]);b.table('client','ipv6-router');b.table('router','ipv6-neighbor');
     b.episode(after(0),'client',0,()=>{
-      b.add('header-parse',{fields:b.fields(0,IC,['Type','Target address']),key:ll,result:'local-observation'});
+      const f=[...b.fields(0,'IPv6',['Source IP','Destination IP']),...b.fields(0,ETH,['Destination MAC']),...b.fields(0,IC,['Type','Target address'])];
+      b.add('header-parse',{fields:f,key:ll,result:'dad-multicast'});
+      b.add('timer',{table:'ipv6-address',key:'RetransTimer*',span:1,limit:1,unit:'s',result:'dad-wait',duration:1600});
       b.change('ipv6-address',ll,[ll,'Preferred*'],{kind:'state-transition',result:'dad-assumed'});
     });
     p.received(2,()=>{
@@ -3388,7 +3409,11 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.change('ipv6-router',router,[router,f[0].value,f[1].value]);
       b.change('ipv6-address',global,[global,'Tentative'],{key:prefix,outputs:[3]});
     });
-    b.episode(after(3),'client',3,()=>b.change('ipv6-address',global,[global,'Preferred*'],{kind:'state-transition',fields:b.fields(3,IC,['Target address']),result:'dad-assumed'}));
+    b.episode(after(3),'client',3,()=>{
+      b.add('field-extract',{fields:[...b.fields(3,'IPv6',['Source IP','Destination IP']),...b.fields(3,ETH,['Destination MAC']),...b.fields(3,IC,['Target address'])],key:global,result:'dad-multicast'});
+      b.add('timer',{table:'ipv6-address',key:'RetransTimer*',span:1,limit:1,unit:'s',result:'dad-wait',duration:1600});
+      b.change('ipv6-address',global,[global,'Preferred*'],{kind:'state-transition',fields:b.fields(3,IC,['Target address']),result:'dad-assumed'});
+    });
     p.received(5,()=>{
       const f=b.fields(5,IC,['Target address','Flags','Target link-layer address']);
       b.add('field-extract',{table:'ipv6-neighbor',key:ll,fields:f});
@@ -3532,12 +3557,35 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('field-extract',{table:'wire-context',key:`${host}:${port}`,fields:f});
       b.change('wire-context','Data',['Data',`${host}:${port}`],{outputs:[12],result:'ftp-pasv'});
     });
+    b.table('client','ftp-sockets');
+    const ctrlPort=b.value(0,TCP,'Source port'), dataPort=b.value(12,TCP,'Source port'), serverPort=b.value(12,TCP,'Destination port');
+    const ctrl='TCP '+ctrlPort+' ↔ 21', data='TCP '+dataPort+' ↔ '+serverPort;
+    b.episode(after(2),'client',2,()=>b.change('ftp-sockets',ctrl,[ctrl,'Control','Established'],{result:'ftp-control'}));
     p.result(13,'Data connection','Data TCP · handshake completes with ACK',cols(TCP,'Source port','Destination port','Flags'),{outputs:[14]});
+    b.episode(after(14),'client',14,()=>b.change('ftp-sockets',data,[data,'Data','Established'],{fields:b.fields(14,TCP,['Source port','Destination port']),result:'ftp-data'}));
+    p.received(19,()=>{
+      const fields=b.fields(19,TCP,['Source port','Destination port']);
+      b.hit('ftp-sockets',data,{fields,result:'ftp-data'});
+      b.add('action-select',{table:'ftp-sockets',key:data,action:'DELIVER FILE BYTES*',result:'ftp-data'});
+    });
+    p.received(20,()=>b.change('ftp-sockets',data,[data,'Data','Peer FIN · read EOF'],{fields:b.fields(20,TCP,['Flags','Source port']),result:'ftp-data'}));
+    p.received(21,()=>b.hit('ftp-sockets',ctrl,{fields:b.fields(21,TCP,['Source port','Destination port']),result:'ftp-control'}));
     p.result(21,'Data connection','Transfer complete · 226 (control)',cols(TCP,'Source port','Destination port'));
   };
   lessons.smb=(b,l)=>{
     const p=endpoint(b,l);p.init('client',{'SMB2':'Await dialect','File handle':'—'});
     const r=cols('SMB2','Command','Message ID','Status');
+    b.table('client','smb-pending');
+    for(const n of [3,5,7,9,11,13,15]){
+      const key=b.value(n,'SMB2','Message ID'), fields=b.fields(n,'SMB2',['Command','Message ID']);
+      b.episode(before(n),'client',null,()=>b.change('smb-pending',key,[key,fields[0].value,'Outstanding'],{fields,result:'smb-pending'}));
+      ok(b.value(n+1,'SMB2','Message ID')===key,'SMB response MessageId');
+      p.received(n+1,()=>{
+        const f=b.fields(n+1,'SMB2',['Message ID','Status']);
+        b.hit('smb-pending',key,{fields:f,result:'smb-correlated'});
+        b.change('smb-pending',key,null,{operation:'delete',result:'smb-correlated'});
+      });
+    }
     for(const [n,v] of [[4,'Dialect negotiated*'],[6,'Continuation required*'],[8,'Session authenticated*'],[10,'Tree connected*']])p.result(n,'SMB2',v,r);
     p.result(12,'File handle','Open*',r);p.result(16,'File handle','Closed*',r);
   };
@@ -3643,6 +3691,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       p.result(0,key,'Controller endpoint learned over DTLS*',dtls,{result:opaque,outputs:[1]});
       p.result(2,key,'TCP established · TLS pending',cols(TCP,'Flags','Acknowledgement'),{outputs:[3]});
       p.result(3,key,'TCP established · TLS pending',cols(TCP,'Flags','Acknowledgement'),{outputs:[4]});
+    }
+    b.table('wanEdge','sdwan-auth',[['Controller certificate','Pending*']]);b.table('ctrl','sdwan-auth',[['Edge certificate','Pending*'],['CertificateVerify','Pending*']]);
+    for(const [n,device,key,value] of [[d?7:6,'wanEdge','Controller certificate','Trusted / authorized*'],[d?9:8,'ctrl','Edge certificate','Trusted / authorized*'],[d?10:9,'ctrl','CertificateVerify','Signature valid*']]){
+      p.received(n,()=>{
+        const layer=d?DTLS:TLS, f=b.fields(n,layer,['Message type','Message length']);
+        b.add('header-parse',{table:'sdwan-auth',fields:f,key,result:'sdwan-auth-modeled'});
+        b.change('sdwan-auth',key,[key,value],{kind:'state-transition',result:'sdwan-auth-modeled'});
+      },device);
     }
     const n=d?15:14, clientFinished=n-3, serverFinished=n-1, version=(d?'DTLS':'TLS')+' 1.2';
     ok(l.packets[clientFinished].tag==='Finished'&&l.packets[clientFinished].to==='ctrl'&&l.packets[serverFinished].tag==='Finished'&&l.packets[serverFinished].to==='wanEdge','SD-WAN Finished direction');
@@ -4297,6 +4353,9 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     'result-mac-demo':['獨立教學情境，非封包擷取','Independent model, not captured traffic'],'result-mac-move':['同一 VLAN 的來源 MAC 改由新埠收到','Source MAC seen on a new port in the same VLAN'],'result-mac-hit-new-port':['查表使用新埠','Lookup now uses the new port'],'result-mac-demo-aging':['本例 300 秒無刷新，實際可設定','300 s without refresh in this example; configurable'],'result-mac-aged':['動態表項老化移除','Dynamic entry aged out'],
     'result-icmp-error-eligible':['示例假設符合 ICMP 錯誤回送條件','Example assumes ICMP error response is eligible'],'result-arp-demo-timeout':['示例解析逾時；重試與等待時間依平台','Example resolution timeout; timing is platform-specific'],
     'result-tcp-tx-planned':['已準備的傳送區間，隨後送出','Prepared send range, transmitted next'],'result-tcp-sack-received':['SACK 資訊不等於累積確認','SACK is not cumulative acknowledgment'],'result-tcp-still-outstanding':['此區間仍未確認','This range remains outstanding'],'result-tcp-cumulative':['累積 ACK 確認區間，釋放傳送緩衝','Cumulative ACK releases acknowledged send ranges'],
+    'table-bgp-fsm':['BGP 鄰居狀態','BGP neighbor FSM'],'table-tls-auth':['TLS 驗證步驟（模型）','TLS authentication (model)'],'table-smb-pending':['SMB 尚未完成的請求','SMB outstanding requests'],'table-ftp-sockets':['FTP 控制與資料連線','FTP control and data sockets'],'table-sdwan-auth':['SD-WAN 憑證驗證（模型）','SD-WAN certificate validation (model)'],
+    'result-bgp-tcp':['先建立 TCP，再交換 BGP OPEN','Establish TCP before BGP OPEN'],'result-bgp-open':['檢查 OPEN 參數','Check OPEN parameters'],'result-bgp-hold':['協商較小 Hold Time','Negotiate lower Hold Time'],'result-bgp-keepalive':['等待對端 KEEPALIVE','Await peer KEEPALIVE'],'result-bgp-established':['鄰居建立，允許 UPDATE','Neighbor established; UPDATE allowed'],
+    'result-dad-multicast':['DAD 使用未指定來源與 Solicited-node Multicast','DAD uses unspecified source and solicited-node multicast'],'result-dad-wait':['本例 1 秒、一次探測，無衝突回覆（示例）','Example: one probe, 1 s wait, no conflicting response'],'result-tls-auth-modeled':['驗證成功路徑為模型，未解密或驗證實際位元組','Modeled success, not decryption or verification of sample bytes'],'result-smb-pending':['送出前註冊 Message ID','Register Message ID before send'],'result-smb-correlated':['依 Message ID 找到原請求，處理完成後移除','Find original request by Message ID, remove on completion'],'result-ftp-control':['FTP 命令及回覆使用控制連線','FTP commands and replies use control connection'],'result-ftp-data':['獨立 TCP 連線搬送資料','Separate TCP connection carries file data'],'result-sdwan-auth-modeled':['憑證及簽章成功路徑為教學模型','Certificate/signature success is a teaching model'],
     'table-lease-demo':['租約計時（獨立情境）','Lease clock (separate example)'],'table-omp-rib':['服務 VPN RIB','Service VPN RIB'],'table-omp-fib':['服務 VPN FIB','Service VPN FIB'],'table-bfd-demo':['BFD 狀態（獨立情境）','BFD state (separate example)'],'table-omp-path-demo':['OMP 候選路徑','OMP candidate paths'],'table-omp-fib-demo':['備援轉送 FIB','Fallback FIB'],'table-dnssec-demo':['信任鏈失敗示例','Trust-chain failure example'],'table-esp-window':['ESP 重播檢查','ESP replay check'],
     'result-dhcp-t1':['T1 預設為租期 50%，向原伺服器續租','Default T1 = 50%; renew with original server'],'result-dhcp-t2':['T2 預設為租期 87.5%，廣播重新繫結','Default T2 = 87.5%; broadcast to rebind'],'result-dhcp-expiry':['租約到期，停止使用地址','Lease expired; stop using address'],
     'result-tloc-example':['教學 TLOC 三元組：System IP、Color、Encapsulation','Teaching TLOC tuple: system IP, color, encapsulation'],'result-bfd-demo-timer':['本例模擬偵測逾時，時間不是固定值','Illustrative detection timeout, not a fixed default'],'result-bfd-demo-down':['BFD Down；此 TLOC 不再可用','BFD down; this TLOC is unusable'],'result-bfd-demo-fallback':['選擇剩餘可用路徑，不是 SLA 選路','Select remaining usable path; not SLA selection'],
@@ -5498,6 +5557,7 @@ globalThis.ExplorerSimplified = {
     spf:['nextHop','cost1','cost2','cost'],'eigrp-topology':['peer','prefix','rd','cost'],dual:['prefix','status'],
     'stp-bpdu':['port','rootId','cost','bridgeId'],'stp-port':['port','entryType','status'],'bgp-in':['prefix','asPath','nextHop'],
     'bgp-local':['prefix','asPath','nextHop'],'bgp-demo-in':['peer','LOCAL_PREF','asPath','nextHop'],'bgp-demo-local':['prefix','peer','nextHop'],tloc:['key','peer','protocol'],bfd:['key','status'],omp:['prefix','nextHop','status'],
+    'bgp-fsm':['peer','status'],'tls-auth':['key','status'],'smb-pending':['Message ID','Command','status'],'ftp-sockets':['key','protocol','status'],'sdwan-auth':['key','status'],
     'lease-demo':['ipv4','status','Elapsed h','Lease h'],'omp-rib':['prefix','nextHop','protocol'],'omp-fib':['prefix','nextHop','action'],'bfd-demo':['key','status'],'omp-path-demo':['key','prefix','Preference'],'omp-fib-demo':['prefix','nextHop','action'],'dnssec-demo':['key','status'],'esp-window':['spi','Highest authenticated','Received sequence'],
     'mac-demo':['vlan','mac','entryType','port'],'fib-demo':['prefix','entryType','port','nextHop'],'failure-neighbor':['ipv4','port','status'],'dual-demo':['prefix','status'],'tcp-tx':['key','status'],'dns-cache-demo':['key','ipv4','time'],
     'stage-state':['key','status'],'wire-context':['key','details'],'ipv6-address':['ipv6','status'],'ipv6-router':['ipv6','time','prefix'],
