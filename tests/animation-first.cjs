@@ -94,6 +94,58 @@ for (const lesson of core.lessons) {
     same(calc.map(c=>[c.mode,c.answer]),[['offset',.046875],['delay',.15625]]);
     assert.equal(model.snapshotAt(plan,'deep',Infinity).client['ntp-sample']['Offset θ'][1],'0.046875 s*');
   }
+  const es=plan.deep.flatMap(f=>f.processing?[f.processing]:[]);
+  if (lesson.id==='omp') {
+    const state=model.snapshotAt(plan,'deep',Infinity).edgeB;
+    assert.equal(Object.keys(state['omp-rib']).length,0);
+    assert.equal(Object.keys(state['omp-fib']).length,0);
+    assert.equal(Object.keys(state.tloc).length,1,'OMP withdraw must not delete TLOC');
+    assert(state['omp-fib-demo']['VPN 10 / 192.0.2.0/24'][1].includes('public-internet'));
+    assert.equal(state['bfd-demo']['10.255.0.1 / biz-internet / ipsec'][1],'DOWN');
+  }
+  if (lesson.id==='dhcp') {
+    same(es.filter(e=>e.table==='lease-demo'&&e.change?.after).map(e=>e.change.after.slice(1,3)),[['RENEWING',12],['REBINDING',21]]);
+    same(es.filter(e=>e.scenario&&e.kind==='timer').map(e=>e.span),[12,21,24]);
+    assert.equal(Object.keys(model.snapshotAt(plan,'deep',Infinity).client['lease-demo']).length,0);
+  }
+  if (lesson.id==='dnssec') {
+    const demo=model.snapshotAt(plan,'deep',Infinity).dns['dnssec-demo'];
+    assert.equal(demo.Validation[1],'BOGUS');
+    assert(es.some(e=>e.scenario&&e.action==='SERVFAIL · AD=0*'));
+    assert(!es.filter(e=>e.scenario).some(e=>e.outputs?.length));
+  }
+  if (lesson.id==='ipsec') {
+    const update=es.findIndex(e=>e.table==='esp-window'&&e.change);
+    assert(es[update-1].action==='AUTHENTICATE*');
+    const drop=es.find(e=>e.scenario&&e.kind==='packet-drop');
+    assert(drop&&!drop.outputs?.length);
+  }
+  if (lesson.id==='bgp') {
+    same(es.filter(e=>e.table==='bgp-fsm'&&e.change&&e.device==='isp').map(e=>e.change.after[1]),['Connect','OpenSent','OpenConfirm','Established']);
+    assert(es.findIndex(e=>e.device==='isp'&&e.change?.after?.[1]==='Established')<es.findIndex(e=>e.table==='bgp-in'&&e.change));
+  }
+  if (lesson.id==='ipv6') {
+    const wait=es.filter(e=>e.result==='dad-wait');
+    assert.equal(wait.length,2);
+    assert(es.filter(e=>e.result==='dad-multicast').every(e=>e.fields.some(f=>f.label==='Source IP'&&f.value==='::')));
+  }
+  if (['https','tls'].includes(lesson.id)) {
+    same(es.filter(e=>e.table==='tls-auth'&&e.change).map(e=>e.change.key),['Certificate chain','CertificateVerify','Finished']);
+  }
+  if (lesson.id==='smb') {
+    assert.equal(es.filter(e=>e.table==='smb-pending'&&e.change?.after).length,7);
+    assert.equal(es.filter(e=>e.table==='smb-pending'&&e.change&&!e.change.after).length,7);
+    assert.equal(Object.keys(model.snapshotAt(plan,'deep',Infinity).client['smb-pending']).length,0);
+  }
+  if (lesson.id==='ftp') {
+    const sockets=Object.values(model.snapshotAt(plan,'deep',Infinity).client['ftp-sockets']);
+    assert.equal(sockets.length,2);assert(sockets.some(r=>r[1]==='Control'));assert(sockets.some(r=>r[1]==='Data'&&r[2].includes('FIN')));
+  }
+  if (lesson.id.startsWith('sdwan-')) {
+    assert.equal(es.filter(e=>e.table==='sdwan-auth'&&e.change).length,3);
+    const finished=es.findIndex(e=>e.result==='tls-peer-finished');
+    assert(es.findLastIndex(e=>e.table==='sdwan-auth'&&e.change)<finished);
+  }
   if (/^stp-(8021d|8021w|pvst|rapid-pvst)$/.test(lesson.id)) {
     const rapid = ['stp-8021w','stp-rapid-pvst'].includes(lesson.id);
     const perVlan = lesson.id.includes('pvst');
