@@ -49,6 +49,51 @@ for (const lesson of core.lessons) {
       counts.modeChecks++;
     }
   }
+  if (lesson.id === 'l2-forwarding') {
+    const es=plan.deep.flatMap(f=>f.processing?[f.processing]:[]);
+    const move=es.find(e=>e.result==='mac-move');
+    assert.equal(move.change.before[3],'p1');assert.equal(move.change.after[3],'p3');
+    const flood=es.find(e=>e.scenario&&e.kind==='packet-replicate');
+    same(flood.ports,['p1','p3'],'unknown unicast excludes p2 ingress, other VLAN and blocked port');
+    const after=model.snapshotAt(plan,'deep',Infinity);
+    assert.equal(after.switch.mac[move.change.key][3],'p1','separate scenario must not modify the original CAM state');
+    assert.equal(after.switch['mac-demo'][move.change.key],undefined,'aged entry removed');
+  }
+  if (lesson.id === 'l3-forwarding') {
+    const es=plan.deep.flatMap(f=>f.processing?[f.processing]:[]);
+    const drops=es.filter(e=>e.scenario&&e.kind==='packet-drop');
+    same(drops.map(e=>e.scenario),['No route*','TTL expired*','Unresolved neighbor*']);
+    assert(drops.every(e=>e.packet===null && !e.outputs?.length));
+    const noRoute=es.find(e=>e.scenario==='No route*'&&e.kind==='table-lookup');
+    assert(noRoute.candidates.every(c=>c.status==='miss'));
+    const arp=es.filter(e=>e.scenario==='Unresolved neighbor*');
+    assert(arp.findIndex(e=>e.kind==='timer')<arp.findIndex(e=>e.kind==='packet-drop'));
+    assert.equal(model.snapshotAt(plan,'deep',Infinity).r1['failure-neighbor']['198.51.100.99'][2],'Failed');
+  }
+  if (lesson.id === 'tcp') {
+    const es=plan.deep.flatMap(f=>f.processing?[f.processing]:[]);
+    const sack=es.find(e=>e.table==='tcp-tx'&&e.change?.after?.[1].startsWith('SACKed'));
+    assert.equal(sack.change.key,'[1461, 2921)');
+    assert.equal(sack.change.after[1],'SACKed · not cumulatively ACKed');
+    same(model.snapshotAt(plan,'deep',Infinity).web['tcp-tx'],{},'cumulative ACK frees both ranges');
+  }
+  if (lesson.id === 'eigrp') {
+    const es=plan.deep.flatMap(f=>f.processing?[f.processing]:[]);
+    same(es.filter(e=>e.table==='fib'&&e.change).map(e=>e.change.after[2]),['r2','r3']);
+    const demo=es.filter(e=>e.table==='dual-demo'&&e.change).map(e=>e.change.after[1]);
+    same(demo,['Passive · FD 20 · R2 lost','Active · await R3 Reply','Passive · R3 · FD 40*']);
+    assert(es.filter(e=>e.scenario).every(e=>e.packet===null));
+  }
+  if (lesson.id === 'dns') {
+    const state=model.snapshotAt(plan,'deep',Infinity).dns;
+    assert.equal(Object.keys(state['dns-cache']).length,1);
+    assert.equal(Object.keys(state['dns-cache-demo']).length,0);
+  }
+  if (lesson.id === 'ntp') {
+    const calc=plan.deep.flatMap(f=>f.processing?.ntpCalc?[f.processing.ntpCalc]:[]);
+    same(calc.map(c=>[c.mode,c.answer]),[['offset',.046875],['delay',.15625]]);
+    assert.equal(model.snapshotAt(plan,'deep',Infinity).client['ntp-sample']['Offset θ'][1],'0.046875 s*');
+  }
   if (/^stp-(8021d|8021w|pvst|rapid-pvst)$/.test(lesson.id)) {
     const rapid = ['stp-8021w','stp-rapid-pvst'].includes(lesson.id);
     const perVlan = lesson.id.includes('pvst');
