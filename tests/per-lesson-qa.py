@@ -7,7 +7,10 @@ import json
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from browser_review import URL, choose, seek
+# The existing runner uses a hyphenated filename, not an importable module name.
+from runpy import run_path
+helpers = run_path(str(Path(__file__).with_name("browser-review.py")))
+URL, choose, seek = (helpers[name] for name in ("URL", "choose", "seek"))
 
 OUTPUT=Path(os.environ.get("BROWSER_EVIDENCE","artifacts/animation-qa"))
 OUTPUT.mkdir(parents=True,exist_ok=True)
