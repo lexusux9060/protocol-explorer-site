@@ -3,6 +3,9 @@ on:
   push:
     branches: [enhancement/protocol-review-54]
   workflow_dispatch:
+concurrency:
+  group: protocol-animation-qa-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -14,6 +17,14 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/animation-first.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tested-source
+          path: |
+            index.html
+            tests/
+          retention-days: 14
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
