@@ -146,6 +146,36 @@ for (const lesson of core.lessons) {
     const finished=es.findIndex(e=>e.result==='tls-peer-finished');
     assert(es.findLastIndex(e=>e.table==='sdwan-auth'&&e.change)<finished);
   }
+  if (lesson.id==='websocket') {
+    same(es.filter(e=>e.result==='ws-mask'&&e.kind==='field-extract').map(e=>e.key),['Mask = 1','Mask = 0']);
+  }
+  if (lesson.id==='webrtc') {
+    same(es.filter(e=>e.table==='ice-pairs'&&e.change).map(e=>e.change.after.slice(1)),[['In progress','Not yet nominated'],['Succeeded','Nominated']]);
+  }
+  if (lesson.id==='sip') {
+    assert.equal(Object.keys(model.snapshotAt(plan,'deep',Infinity).client['sip-dialog']).length,0);
+  }
+  if (lesson.id==='quic') {
+    same(es.filter(e=>e.table==='quic-stream-demo'&&e.change).map(e=>e.change.key),['Stream 4','Stream 0']);
+    assert(es.filter(e=>e.scenario).every(e=>e.packet===null&&!e.outputs?.length));
+  }
+  if (lesson.id==='pppoe') {
+    same(es.filter(e=>e.table==='ppp-phases'&&e.change).map(e=>e.change.after[1]),['LCP negotiation','Authentication','IPCP negotiation','IPv4 open']);
+  }
+  if (['wifi','wpa3'].includes(lesson.id)) {
+    same(es.filter(e=>e.table==='wifi-keys'&&e.change).map(e=>e.change.key),['PTK','GTK','Controlled port']);
+  }
+  if (lesson.id==='radius') {
+    assert.equal(es.filter(e=>e.table==='radius-pending'&&e.change?.after).length,4);
+    assert.equal(es.filter(e=>e.table==='radius-pending'&&e.change&&!e.change.after).length,4);
+    assert.equal(Object.keys(model.snapshotAt(plan,'deep',Infinity).router['radius-pending']).length,0);
+  }
+  if (lesson.id==='portal') {
+    assert.equal(model.snapshotAt(plan,'deep',Infinity).router['portal-policy']['Guest session'][1],'Allowed*');
+  }
+  if (lesson.id==='pop3') {
+    assert.equal(model.snapshotAt(plan,'deep',Infinity).web['pop-abort-demo']['Message 1'][1],'Present');
+  }
   if (/^stp-(8021d|8021w|pvst|rapid-pvst)$/.test(lesson.id)) {
     const rapid = ['stp-8021w','stp-rapid-pvst'].includes(lesson.id);
     const perVlan = lesson.id.includes('pvst');
