@@ -436,6 +436,8 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 .process-query td:not(.process-status){font-family:var(--mono);font-variant-numeric:tabular-nums}
 .process-match-badge{display:inline-flex;align-items:center;gap:4px;font-weight:720}
 .process-match-badge svg{width:12px;height:12px;flex:none}
+:is([data-process-table=aci-coop],[data-process-table=mac-filter-demo],[data-process-table=stp-vlan20-port]) table{white-space:normal}
+:is([data-process-table=aci-coop],[data-process-table=mac-filter-demo],[data-process-table=stp-vlan20-port]) :is(th,td){padding-inline:3px;overflow-wrap:anywhere}
 .process-deck tr[data-match]:not([data-match=context]){--row-scan:clamp(0,(var(--scan) - var(--row-lag))*2,1);background:color-mix(in srgb,var(--proc-weak) calc(32% * var(--row-scan)),var(--paper))}
 .process-deck tr[data-match]:not([data-match=context]) .process-match-badge{opacity:var(--row-scan)}
 .process-deck tr:is([data-match=miss],[data-match=ingress],[data-match=stp],[data-match=vlan],[data-match=unselected]) .process-match-badge{color:var(--proc-miss)}
@@ -608,6 +610,28 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 #canvas-flow .canvas-field-chip rect{fill:var(--paper);stroke:var(--blue);stroke-width:1.3}
 #canvas-flow .canvas-field-chip text{font:700 11px var(--mono);fill:var(--ink)}
 @media(prefers-reduced-motion:reduce){#canvas-flow .canvas-field-chip{display:none}}
+.process-scenario{border-inline-start:3px solid var(--blue);padding:4px 7px;background:var(--proc-weak);font-size:11px;font-weight:700;color:var(--ink)}
+/* NTP math is its own motion grammar: four timestamps, then two deltas,
+   then the calculated answer at the state boundary. */
+.ntp-calc{display:grid;gap:12px;padding:4px 2px;color:var(--ink);font:12px var(--mono)}
+.ntp-stamps,.ntp-terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.ntp-stamps>div,.ntp-terms>div,.ntp-answer{display:grid;gap:4px;padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:4px}
+.ntp-stamps>div{border-block-start:2px solid var(--blue)}
+.ntp-terms>div{opacity:clamp(.15,calc(var(--scan,0)*1.4 - var(--term-index)*.25),1);border-inline-start:3px solid var(--blue);transform:translateY(calc(5px * (1 - var(--draw,0))))}
+.ntp-answer{border-color:var(--green);visibility:hidden}
+[data-committed=true] .ntp-answer{visibility:visible;background:var(--proc-weak)}
+.ntp-answer strong{font-size:17px;color:var(--green)}
+@media(prefers-reduced-motion:reduce){.ntp-terms>div{transform:none;opacity:1}}
+/* Only one traveling lookup signal; avoid obscuring its source and target. */
+.process-lookup-trace .process-connector{visibility:hidden;height:12px}
+.process-lookup-trace .process-key{transform:none}
+.process-lookup-ink .process-entry-token{visibility:hidden}
+.process-lookup-trace[data-lookup-moving=true] .process-entry-token{visibility:visible}
+.process-lookup-trace[data-lookup-done=true] .process-entry-token{visibility:hidden}
+.process-lookup-trace .process-query{margin-block-start:15px}
+.process-scene-body .process-field{opacity:calc(.72 + .28 * var(--intro))}
+.process-flow-labels{gap:8px;align-items:flex-start}
+.process-key{max-width:72%;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -2551,10 +2575,42 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     b.episode(after(4),'hostA',4,()=>arpReceive(b,4,'arp','eth0'));
     b.episode({before:5},'hostA',4,()=>b.hit('arp',b.value(4,'ARP','Sender IP'),{interface:'eth0'}));
     b.episode(after(6),'hostB',6,()=>b.add('header-parse',{fields:b.fields(6,IP,['Destination IP','TTL']),result:'same-frame',action:'DELIVER UDP'}));
+    // Separate model: not another decoded packet.
+    const bridgeInfo=root.ExplorerBridges[l.id], sw=bridgeInfo.switch, ports=bridgeInfo.ports;
+    const a=lower(b.value(0,ETH,'Source MAC')), z=lower(b.value(3,ETH,'Source MAC')), key=`10/${a}`;
+    b.table(sw,'mac-demo',[[key,a,'Dynamic','p1'],[`10/${z}`,z,'Dynamic','p2']]);
+    b.episode(read(4),sw,null,()=>{
+      const scenario='MAC move / aging*', table='mac-demo', opts={scenario};
+      b.add('action-select',{...opts,table,key:a,context:['VLAN 10','p1 → p3'],action:'SAME SOURCE ON NEW PORT',result:'mac-demo'});
+      const moved=switchDecision({ports,peer:'hostC',source:a,target:z,entries:b.current(table)});
+      ensure(moved.learn?.[3]==='p3','MAC move to receiving port');
+      b.change(table,key,[key,...moved.learn.slice(1)],{...opts,key,context:['VLAN 10','p3'],result:'mac-move',duration:2200});
+      b.hit(table,key,{...opts,result:'mac-hit-new-port'});
+      b.add('timer',{...opts,table,key,span:300,limit:300,unit:'s',result:'mac-demo-aging',duration:1900});
+      b.change(table,key,null,{...opts,operation:'delete',result:'mac-aged'});
+      const decision=switchDecision({ports,peer:'hostB',source:z,target:a,entries:b.current(table)});
+      b.hit(table,key,{...opts,result:'miss'});
+      b.add('packet-replicate',{...opts,table:'ports',interface:decision.port,ports:decision.egress,candidates:decision.candidates,action:decision.action,result:'unknown-unicast',duration:2400});
+    });
   };
   lesson.ethernet=(b,l)=>{
     const gateway=b.value(9,ETH,'Destination MAC');
     bridge(b,l,[[0,1,2],[3,4],[5,6],[7,8],[9,10]],[[`10/${gateway}`,gateway,'prelearned','p3']]);
+    b.episode(after(10),'router',10,()=>{
+      const fields=b.fields(10,IP,['Destination IP','TTL']);
+      b.add('decapsulate',{fields,layers:[ETH,IP,'TCP'],retain:[IP,'TCP'],result:'ethernet-hop-boundary'});
+      b.add('header-rewrite',{fields,rewrites:b.compare(10,11,[[ETH,'Source MAC'],[ETH,'Destination MAC'],[IP,'Source IP'],[IP,'Destination IP'],[IP,'TTL']]),result:'new-link',outputs:[11]});
+    });
+    // Same-port filtering is a separate logical case; do not fabricate capture bytes.
+    const {switch:sw,ports}=root.ExplorerBridges[l.id], target='02:00:00:00:00:99';
+    b.table(sw,'mac-filter-demo',[[`10/${target}`,target,'Dynamic','p1']]);
+    b.episode(after(11),sw,null,()=>{
+      const scenario='Same-port MAC filter*', source=b.value(0,ETH,'Source MAC');
+      const d=switchDecision({ports,peer:'client',source,target,entries:b.current('mac-filter-demo')});
+      ensure(d.action==='FILTER'&&!d.egress.length,'same-port filter');
+      b.hit('mac-filter-demo',d.targetKey,{scenario,result:'ethernet-same-port'});
+      b.add('action-select',{scenario,table:'ports',key:'p1 → p1',action:'FILTER',result:'ethernet-same-port',candidates:d.candidates,ports:d.egress});
+    });
   };
   lesson['l3-forwarding']=(b,l)=>{
     const left=b.value(0,'ARP','Target IP'), right=b.value(3,'ARP','Sender IP'), dst=b.value(2,IP,'Destination IP');
@@ -2612,12 +2668,35 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('egress-transmit',{interface:'right',ports:['right'],outputs:[5],action:'FORWARD'});
     });
     b.episode(after(5),'hostB',5,()=>b.add('header-parse',{fields:b.fields(5,IP,['Destination IP','TTL']),result:'local-target',action:'DELIVER UDP'}));
+    b.table('r1','fib-demo',routes.filter(r=>r[1]==='Connected'));b.table('r1','failure-neighbor');
+    b.episode(read(5),'r1',null,()=>{
+      const table='fib-demo', noRoute='No route*', unknown='203.0.113.20';
+      const no=ipv4Lookup(unknown,Object.values(b.current(table)));
+      ensure(!no.selected,'independent no-default fixture');
+      b.add('table-lookup',{scenario:noRoute,table,key:unknown,candidates:no.candidates,result:'miss'});
+      b.add('packet-drop',{scenario:noRoute,table,key:unknown,action:'DROP',result:'no-route',branches:[{title:'R1',nodes:[unknown],result:'dropped',tone:'neutral'}]});
+      b.add('action-select',{scenario:noRoute,action:'ICMP 3 / 0*',result:'icmp-error-eligible'});
+      const ttl='TTL expired*';
+      b.add('header-rewrite',{scenario:ttl,key:'TTL',rewrites:[{label:'TTL',values:['1','0']}],result:'ttl-expired'});
+      b.add('packet-drop',{scenario:ttl,action:'DROP',result:'ttl-expired',branches:[{title:'R1',nodes:['TTL 0'],result:'dropped',tone:'neutral'}]});
+      b.add('action-select',{scenario:ttl,action:'ICMP 11 / 0*',result:'icmp-error-eligible'});
+      const arp='Unresolved neighbor*', address='198.51.100.99';
+      const selected=ipv4Lookup(address,Object.values(b.current(table)));
+      b.add('best-match',{scenario:arp,table,key:address,candidates:selected.candidates,selected:selected.selected[0],result:'longest'});
+      b.hit('failure-neighbor',address,{scenario:arp,result:'unresolved'});
+      b.change('failure-neighbor',address,[address,'right','Pending'],{scenario:arp,kind:'state-transition',result:'local-broadcast'});
+      b.add('action-select',{scenario:arp,interface:'right',ports:['right'],key:address,action:'ARP REQUEST*',result:'local-broadcast'});
+      b.add('timer',{scenario:arp,key:address,span:3,limit:3,unit:'s',result:'arp-demo-timeout',duration:1900});
+      b.change('failure-neighbor',address,[address,'right','Failed'],{scenario:arp,kind:'state-transition',result:'arp-demo-timeout'});
+      b.add('packet-drop',{scenario:arp,key:address,action:'DROP',result:'arp-demo-timeout',branches:[{title:'R1',nodes:[address],result:'dropped',tone:'neutral'}]});
+      b.add('action-select',{scenario:arp,action:'ICMP 3 / 1*',result:'icmp-error-eligible'});
+    });
   };
 
   const state=(b,t,k,v,extra={})=>b.change(t,k,[k,v],{kind:'state-transition',...extra});
   lesson.tcp=(b,l)=>{
     b.table('client','tcp-state',[['Connection','CLOSED']]);b.table('web','tcp-state',[['Connection','LISTEN']]);
-    b.table('client','rx-buffer');b.table('web','rto');
+    b.table('client','rx-buffer');b.table('web','rto');b.table('web','tcp-tx');
     const connection=(at,device,n,value,extra={})=>b.episode(at,device,at.before!=null?null:n,()=>
       state(b,'tcp-state','Connection',value,{fields:b.fields(n,'TCP',['Flags','Sequence','Acknowledgement']),...extra}));
     connection(before(0),'client',0,'SYN-SENT',{outputs:[0],result:'tcp-active-open'});
@@ -2631,6 +2710,11 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const [lo,hi,ack]=[num(5,'Sequence'),num(6,'Sequence'),num(9,'Acknowledgement')];
     const blocks=(a,b)=>[{from:lo,to:hi,status:a},{from:hi,to:ack,status:b}];
     const observed=blocks('missing','received'), gap=blocks('missing','buffered'), delivered=blocks('filled','delivered');
+    const first=`[${lo}, ${hi})`, second=`[${hi}, ${ack})`;
+    b.episode(before(5),'web',null,()=>{
+      b.change('tcp-tx',first,[first,'Prepared'],{key:first,result:'tcp-tx-planned'});
+      b.change('tcp-tx',second,[second,'Prepared'],{key:second,result:'tcp-tx-planned'});
+    });
     b.episode(after(6),'client',6,()=>{
       const fields=b.fields(6,'TCP',['Sequence']);
       b.add('field-extract',{table:'rx-buffer',fields,key:`[${hi}, ${ack})`});
@@ -2639,7 +2723,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('action-select',{range:gap,action:`ACK ${lo} + SACK [${hi}, ${ack})`,outputs:[7]});
     });
     b.episode(after(7),'web',7,()=>{
-      b.add('header-parse',{fields:b.fields(7,'TCP',['Acknowledgement','Window','Options']),result:'not-fast-retry'});
+      const fields=b.fields(7,'TCP',['Acknowledgement','Window','Options']);
+      b.add('header-parse',{fields,result:'not-fast-retry'});
+      b.change('tcp-tx',first,[first,'Outstanding'],{result:'tcp-still-outstanding'});
+      b.change('tcp-tx',second,[second,'SACKed · not cumulatively ACKed'],{fields,result:'tcp-sack-received'});
+      b.hit('tcp-tx',second,{fields,key:second,result:'tcp-sack-received'});
+      b.hit('tcp-tx',first,{key:first,result:'tcp-still-outstanding'});
       const {after:failed,timeout}=l.packets[8].wire;
       b.add('timer',{table:'rto',key:`#${failed+1}`,span:timeout,limit:timeout,unit:'ms',result:'sample-rto',outputs:[8],action:'RETRANSMIT'});
       b.change('rto',`#${failed+1}`,[`#${failed+1}`,`${timeout} ms`,'expired']);
@@ -2648,6 +2737,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.hit('rx-buffer',`[${hi}, ${ack})`,{fields:b.fields(8,'TCP',['Sequence']),range:gap});
       b.change('rx-buffer',`[${hi}, ${ack})`,null,{operation:'deliver',kind:'table-delete',result:'gap-closed',rangeBefore:gap,range:delivered});
       b.add('action-select',{range:delivered,action:`ACK ${ack}`,outputs:[9]});
+    });
+    b.episode(after(9),'web',9,()=>{
+      const fields=b.fields(9,'TCP',['Acknowledgement','Window']);
+      b.add('field-extract',{table:'tcp-tx',fields,key:`ACK ${ack}`,result:'tcp-cumulative'});
+      b.change('tcp-tx',first,null,{fields,result:'tcp-cumulative'});
+      b.change('tcp-tx',second,null,{fields,result:'tcp-cumulative'});
     });
     ensure(num(11,'Acknowledgement')===num(10,'Sequence')+1&&num(13,'Acknowledgement')===num(12,'Sequence')+1,'TCP FIN sequence space');
     connection(before(10),'client',10,'FIN-WAIT-1',{outputs:[10],result:'tcp-local-close'});
@@ -2669,6 +2764,20 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('field-extract',{table:'dns-cache',fields:[q,answer],key:q.value});
       b.change('dns-cache',q.value,[q.value,answer.value.split(' · ').at(-1),'300 s'],{fields:[answer],key:q.value,traceEntry:true,result:'ttl-start'});
       b.add('egress-transmit',{action:'REPLY',outputs:[7]});
+    });
+    // A separate teaching example extends the cache's lifetime without adding
+    // invented wire packets or changing the original response state.
+    b.table('dns','dns-cache-demo');
+    b.episode(after(7),'dns',7,()=>{
+      const scenario='Cache reuse / expiry*', table='dns-cache-demo', q=b.value(6,'DNS','Question');
+      const cached=b.entries('dns','dns-cache')[q];
+      b.change(table,q,cached.slice(),{scenario,result:'ttl-start'});
+      b.hit(table,q,{scenario,result:'dns-cache-reuse'});
+      b.add('action-select',{scenario,key:q,action:'REPLY FROM CACHE*',result:'dns-cache-reuse'});
+      b.add('timer',{scenario,table,key:q,span:300,limit:300,unit:'s',result:'dns-cache-expiry',duration:2100});
+      b.change(table,q,null,{scenario,result:'dns-cache-expiry'});
+      b.hit(table,q,{scenario,result:'miss'});
+      b.add('action-select',{scenario,key:q,action:'RESOLVE AGAIN*',result:'dns-cache-expiry'});
     });
   };
   lesson.dhcp=b=>{
@@ -2703,6 +2812,20 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.change('lease',client,[client,address,lease,'bound'],{operation:'refresh',result:'ttl-start',outputs:[5]});
     });
     b.episode(after(5),'client',5,()=>state(b,'dhcp-state','Client','BOUND'));
+    // Independent lease with default T1/T2 (no ACK during renewal).
+    b.table('client','lease-demo',[[address,'BOUND',0,24]]);
+    b.episode(after(5),'client',null,()=>{
+      const scenario='Lease renewal failure*',table='lease-demo', update=(value,h)=>b.change(table,address,[address,value,h,24],{scenario,kind:'state-transition'});
+      b.add('timer',{scenario,table,key:'T1 = 0.5 × lease',span:12,limit:24,unit:'h',result:'dhcp-t1',duration:2000});
+      update('RENEWING',12);
+      b.add('action-select',{scenario,key:address,action:'UNICAST DHCPREQUEST*',branches:[{title:'Original server',nodes:['Client → DHCP server'],result:'selected',tone:'data'}],result:'dhcp-t1'});
+      b.add('timer',{scenario,table,key:'T2 = 0.875 × lease',span:21,limit:24,unit:'h',result:'dhcp-t2',duration:2000});
+      update('REBINDING',21);
+      b.add('action-select',{scenario,key:address,action:'BROADCAST DHCPREQUEST*',branches:[{title:'Any DHCP server',nodes:['255.255.255.255'],result:'selected',tone:'data'}],result:'dhcp-t2'});
+      b.add('timer',{scenario,table,key:'Lease expires',span:24,limit:24,unit:'h',result:'dhcp-expiry',duration:2000});
+      b.change(table,address,null,{scenario,result:'dhcp-expiry'});
+      b.add('action-select',{scenario,action:'STOP USING ADDRESS → INIT*',result:'dhcp-expiry'});
+    });
   };
   lesson.ip=b=>{
     b.table('router','nat-rule',[['inside → outside','TCP','192.168.1.0/24','PAT*']]);b.table('router','nat');
@@ -2727,6 +2850,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('table-lookup',{table:'nat',key:`TCP / ${external} / ${remote}`,selected:hit[0],candidates:b.rowList('router','nat',hit[0]),result:'hit'});
       b.add('header-rewrite',{rewrites:b.compare(4,5,refs),action:'REVERSE NAPT',outputs:[5]});
     });
+    b.table('router','nat-expiry-demo',[[key,original,external,remote]]);
+    b.episode(after(5),'router',null,()=>{
+      const scenario='Expired PAT mapping*', table='nat-expiry-demo';
+      b.add('timer',{scenario,key:'Idle timeout (example)*',span:60,limit:60,unit:'s',result:'nat-expiry',duration:2000});
+      b.change(table,key,null,{scenario,result:'nat-expiry'});
+      b.hit(table,key,{scenario,result:'miss'});
+      b.add('action-select',{scenario,key:external,action:'NO REVERSE TRANSLATION*',result:'nat-expiry'});
+    });
   };
   lesson.erspan=b=>{
     const session=b.value(2,'ERSPAN Type II','Session ID'), vlan=b.value(2,'ERSPAN Type II','Version / VLAN').split(' / ')[1];
@@ -2747,13 +2878,16 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
           {title:'production',tone:'data',nodes:['ETH'],result:'forward'},
           {title:'mirror-copy',tone:'mirror',nodes:['ETH'],result:'wrap'}],result:'independent'});
         stack(mirror,'encapsulate');
+        b.add('action-select',{key:'Original Ethernet → LAN',action:'FORWARD ORIGINAL',result:'mirror-original-independent',outputs:[original]});
       });
     }
+    b.episode(after(1),'lan',1,()=>b.add('header-parse',{fields:b.fields(1,ETH,macs),result:'mirror-original-independent',action:'RECEIVE ORIGINAL'}));
     b.episode(after(2),'analyzer',2,()=>{
       b.hit('wire-context',`0x88BE / ${session}`,{fields:[...b.fields(2,'GRE',['Protocol type']),...b.fields(2,'ERSPAN Type II',['Session ID'])]});
       stack(2,'decapsulate');
       b.add('header-parse',{fields:b.fields(2,'Inner Ethernet II',macs),action:'ANALYZE FRAME'});
     });
+    b.episode(after(3),'lan',3,()=>b.add('header-parse',{fields:b.fields(3,ETH,macs),result:'mirror-original-independent',action:'RECEIVE ORIGINAL'}));
     b.episode(after(4),'router',4,()=>b.add('packet-drop',{
       fields:b.fields(4,'Outer IPv4',['Destination IP','Protocol']), retainDrop:4,retainArrival:3,
       branches:[{title:'production',tone:'data',nodes:['ETH'],packet:3,result:'delivered'},{title:'mirror-copy',tone:'mirror',nodes:['GRE'],packet:4,result:'dropped'}],
@@ -2783,6 +2917,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('timer',{fields,table:'snoop',key:group,span:.33,limit:1,unit:'s',result:'query-window'});
     });
     report(24,'STB');
+    b.table('switch','snoop-demo',[[key('STB'),'STB','member'],[key('Client'),'Client','member']]);
+    b.episode(after(24),'switch',null,()=>{
+      const scenario='Last member query expires*',table='snoop-demo';
+      b.add('timer',{scenario,table,key:'No Client report*',span:2,limit:2,unit:'s',result:'igmp-prune-model',duration:2000});
+      b.change(table,key('Client'),null,{scenario,result:'igmp-prune-model'});
+      const candidates=b.rowList('switch',table).map(x=>({...x,status:'selected'}));
+      b.add('packet-replicate',{scenario,table,key:group,ports:['STB'],candidates,action:'REPLICATE',result:'igmp-prune-model'});
+    });
   };
   lesson.ospf=(b,l)=>{
     const rid=b.value(1,'OSPFv2','Router ID'), own=b.value(0,'OSPFv2','Router ID');
@@ -2791,12 +2933,16 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const fields=b.fields(1,'OSPFv2',['Area ID','Hello interval','Dead interval','Router ID']);
       b.add('field-extract',{table:'neighbors',fields,key:rid});
       b.add('table-lookup',{table:'neighbors',key:rid,candidates:[row('area',['Area',fields[0].value],'match'),row('timers',['Hello/Dead','10 / 40 s'],'match')],result:'p2p'});
-      state(b,'neighbors',rid,'2-WAY');
+      state(b,'neighbors',rid,'INIT',{result:'excerpted'});
+      state(b,'neighbors',rid,'2-WAY',{result:'sync-assumed'});
+      state(b,'neighbors',rid,'EXSTART',{result:'ospf-dd-negotiation'});
     });
     b.episode(after(2),'r1',2,()=>state(b,'neighbors',rid,'EXCHANGE',{fields:b.fields(2,'OSPFv2',['DD sequence','DBD flags']),result:'excerpted'}));
+    b.episode(after(3),'r1',3,()=>state(b,'neighbors',rid,'LOADING',{result:'ospf-lsr-pending'}));
     b.episode(after(4),'r1',4,()=>{
       b.add('field-extract',{table:'lsdb',key:`Router-LSA / ${rid}`,fields:b.fields(4,'OSPFv2',['Router ID','LSA count'])});
       b.change('lsdb',rid,[rid,'Router-LSA','1 · sample']);
+      b.add('action-select',{table:'lsdb',key:`Router-LSA / ${rid}`,action:'CLEAR REQUEST LIST*',result:'ospf-lsr-complete',outputs:[5]});
       state(b,'neighbors',rid,'FULL',{result:'sync-assumed'});
     });
     const prefix='203.0.113.4/32';
@@ -2853,7 +2999,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
   };
   lesson.eigrp=(b,l)=>{
     const prefix='203.0.113.0/24', fd=20;
-    b.table('r1','neighbors');b.table('r1','eigrp-topology');b.table('r1','dual');
+    b.table('r1','neighbors');b.table('r1','eigrp-topology');b.table('r1','dual');b.table('r1','rib');b.table('r1','fib');b.table('r1','dual-demo');
     for(const [n,peer] of [[0,'r2'],[1,'r3']])b.episode(after(n),'r1',n,()=>{
       const fields=b.fields(n,'EIGRP',['AS number','Hold time']);
       b.change('neighbors',peer,[peer,fields[0].value,fields[1].value],{fields,result:'neighbor'});
@@ -2866,15 +3012,42 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const cs=b.rowList('r1','eigrp-topology','r2').map(r=>r.id==='r3'?{...r,status:r.cells[2]<fd?'match':'miss'}:r);
       b.add('best-match',{table:'eigrp-topology',key:`RD < FD (${fd})`,candidates:cs,selected:'r2',result:'feasible'});
       state(b,'dual',prefix,'Passive · R2 · FD 20');
+      const route=[prefix,'EIGRP','r2','r2'];
+      b.change('rib',prefix,route,{operation:'install',result:'control-only'});
+      b.change('fib',prefix,route,{operation:'install',result:'control-only'});
+    });
+    b.episode(before(4),'r1',null,()=>{
+      b.hit('fib',prefix);b.add('egress-transmit',{ports:['r2'],outputs:[4],action:'FORWARD'});
     });
     b.episode(read(4),'r1',null,()=>{
       b.change('neighbors','r2',null,{operation:'invalidate',kind:'table-delete',result:'link-down'});
       b.change('eigrp-topology','r2',null,{operation:'withdraw',kind:'table-delete'});
       const candidate=b.entries('r1','eigrp-topology').r3;ensure(candidate[2]<fd&&l.packets[5].via.includes(candidate[0]),'EIGRP feasible backup');
       b.add('best-match',{table:'eigrp-topology',key:`${candidate[2]} < ${fd}`,candidates:b.rowList('r1','eigrp-topology','r3'),selected:'r3',result:'feasible'});
-      state(b,'dual',prefix,'Passive · R3 · Dist 30 / FD 20',{result:'no-query',outputs:[5]});
+      state(b,'dual',prefix,'Passive · R3 · Dist 30 / FD 20',{result:'no-query'});
+      const route=[prefix,'EIGRP','r3','r3'];
+      b.change('rib',prefix,route,{operation:'install',result:'control-only'});
+      b.change('fib',prefix,route,{operation:'install',result:'control-only'});
+      b.hit('fib',prefix);b.add('egress-transmit',{ports:['r3'],outputs:[5],action:'FORWARD'});
+    });
+    b.episode(read(5),'r1',null,()=>{
+      const scenario='No feasible successor*',table='dual-demo';
+      b.change(table,prefix,[prefix,'Passive · FD 20 · R2 lost'],{scenario,kind:'state-transition'});
+      b.add('table-lookup',{scenario,table,key:'RD 25 < FD 20?',candidates:[row('R3',['R3','RD 25 ≥ FD 20'],'miss')],result:'dual-no-feasible'});
+      b.change(table,prefix,[prefix,'Active · await R3 Reply'],{scenario,kind:'state-transition',result:'dual-no-feasible'});
+      b.add('action-select',{scenario,action:'QUERY*',branches:[{title:'R3',nodes:['R1 → R3'],result:'selected',tone:'neutral'}],result:'dual-query'});
+      b.add('action-select',{scenario,action:'REPLY*',branches:[{title:'R1',nodes:['R3 → R1 · distance 40*'],result:'selected',tone:'neutral'}],result:'dual-query'});
+      b.change(table,prefix,[prefix,'Passive · R3 · FD 40*'],{scenario,kind:'state-transition',result:'dual-recomputed'});
     });
   };
+  function stpGate(b,table,port,scenario=null){
+    const state=b.current(table)[port][2], learn=['Learning','Forwarding'].includes(state), forward=state==='Forwarding';
+    b.add('action-select',{...(scenario?{scenario}:{}),table,key:port,
+      candidates:[row('BPDU',[port,'BPDU',state==='Down'?'No':'Yes'],state==='Down'?'miss':'match'),
+        row('MAC learning',[port,'MAC learning',learn?'Yes':'No'],learn?'match':'miss'),
+        row('Data forwarding',[port,'Data forwarding',forward?'Yes':'No'],forward?'selected':'miss')],
+      action:forward?'FORWARD DATA':learn?'LEARN ONLY':'BLOCK DATA',result:'tree-data-gate'});
+  }
   lesson.stp=b=>{
     const bpdu='STP Configuration BPDU';
     b.table('sw3','stp-bpdu');b.table('sw3','stp-port');
@@ -2888,6 +3061,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const chosen=paths[0][0];
       b.add('best-match',{table:'stp-bpdu',key:'Root ID → Cost → Bridge ID',candidates:b.rowList('sw3','stp-bpdu',chosen),selected:chosen,result:'root-port'});
       b.change('stp-port','SW1',['SW1','Root','Forwarding']);b.change('stp-port','SW2',['SW2','Non-designated','Blocking']);
+      stpGate(b,'stp-port','SW2');stpGate(b,'stp-port','SW1');
     });
     b.episode(after(4),'sw3',4,()=>{
       b.change('stp-port','SW1',['SW1','—','Down'],{result:'link-down'});
@@ -2897,12 +3071,24 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       for(const [from,to] of [['Listening','Learning'],['Learning','Forwarding']]){
         b.add('timer',{table:'stp-port',key:from,span:15,limit:15,unit:'s',result:'forward-delay'});
         b.change('stp-port','SW2',['SW2','Root',to],{kind:'state-transition'});
+        stpGate(b,'stp-port','SW2');
       }
     });
   };
   lesson.bgp=b=>{
     b.table('isp','bgp-in');b.table('isp','bgp-local');b.table('isp','wire-context');
     b.table('isp','bgp-demo-in');b.table('isp','bgp-demo-local');
+    b.table('isp','bgp-fsm',[['transit','Idle']]);b.table('transit','bgp-fsm',[['isp','Idle']]);
+    b.episode(before(0),'isp',null,()=>state(b,'bgp-fsm','transit','Connect',{result:'bgp-tcp'}));
+    for(const [device,peer] of [['isp','transit'],['transit','isp']])b.episode(after(2),device,2,()=>state(b,'bgp-fsm',peer,'OpenSent',{fields:b.fields(2,'TCP',['Flags']),result:'bgp-open'}));
+    for(const [n,device,peer] of [[3,'transit','isp'],[4,'isp','transit']])b.episode(after(n),device,n,()=>{
+      const f=b.fields(n,'BGP',['Version','AS number','Hold time','BGP Identifier']);
+      const hold=Math.min(parseInt(b.value(3,'BGP','Hold time')),parseInt(b.value(4,'BGP','Hold time')));
+      b.add('header-parse',{table:'bgp-fsm',fields:f,result:'bgp-open'});
+      b.add('action-select',{table:'bgp-fsm',key:'Hold time',context:[String(hold)+' s'],result:'bgp-hold'});
+      state(b,'bgp-fsm',peer,'OpenConfirm',{result:'bgp-keepalive'});
+    });
+    for(const [n,device,peer] of [[5,'isp','transit'],[6,'transit','isp']])b.episode(after(n),device,n,()=>state(b,'bgp-fsm',peer,'Established',{fields:b.fields(n,'BGP',['Message type']),result:'bgp-established'}));
     b.episode(after(8),'isp',8,()=>{
       const fields=b.fields(8,'BGP',['NLRI','AS_PATH','NEXT_HOP']);const [prefix,path,next]=fields.map(f=>f.value);
       b.add('field-extract',{table:'bgp-in',fields,key:prefix});
@@ -2949,21 +3135,40 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
   };
   lesson.omp=b=>{
     // These values are declared by the lesson narrative, not read out of encrypted OMP.
-    const prefix='VPN 10 / 192.0.2.0/24', tloc='Edge A TLOC';
-    b.table('edgeB','tloc');b.table('edgeB','bfd');b.table('edgeB','omp');b.table('edgeB','wire-context');
+    const prefix='VPN 10 / 192.0.2.0/24', tloc='10.255.0.1 / biz-internet / ipsec';
+    b.table('edgeB','tloc');b.table('edgeB','bfd');b.table('edgeB','omp');b.table('edgeB','wire-context');b.table('edgeB','omp-rib');b.table('edgeB','omp-fib');
     b.episode(after(2),'edgeB',2,()=>{
-      b.change('tloc',tloc,[tloc,'Edge A','IPsec'],{result:'semantic-only'});
+      b.change('tloc',tloc,[tloc,'Edge A','IPsec'],{result:'tloc-example'});
       b.change('bfd',tloc,[tloc,'UP*'],{key:tloc,result:'bfd-abridged'});
     });
     b.episode(after(3),'edgeB',3,()=>{
       b.hit('tloc',tloc);b.hit('bfd',tloc,{result:'assumed-up'});
       b.add('table-lookup',{table:'wire-context',key:tloc,candidates:[row('TLOC',[tloc,'IPsec'],'match'),row('BFD',['BFD','Up*'],'match'),row('SLA',['SLA','Not evaluated*'],'context')],result:'no-aar'});
-      b.change('omp',prefix,[prefix,tloc,'installed*'],{operation:'install',result:'assumed-up'});
+      b.change('omp',prefix,[prefix,tloc,'selected*'],{operation:'install',result:'assumed-up'});
+      b.change('omp-rib',prefix,[prefix,tloc,'OMP'],{operation:'install',result:'control-only'});
+      b.change('omp-fib',prefix,[prefix,tloc,'IPsec tunnel*'],{operation:'install',result:'control-only'});
     });
     b.episode(before(4),'edgeB',null,()=>{
-      b.hit('omp',prefix);b.add('egress-transmit',{action:'EDGE → EDGE',ports:['IPsec'],outputs:[4],result:'no-aar'});
+      b.hit('omp-fib',prefix);b.hit('bfd',tloc,{result:'assumed-up'});b.add('encapsulate',{layers:['Transport IP*','IPsec*','Service IP*'],retain:['IPsec*','Transport IP*'],key:tloc,result:'semantic-only'});b.add('egress-transmit',{action:'EDGE → EDGE',ports:['IPsec'],outputs:[4],result:'no-aar'});
     });
-    b.episode(after(6),'edgeB',6,()=>b.change('omp',prefix,null,{operation:'withdraw',kind:'table-delete',result:'tloc-unchanged'}));
+    b.episode(after(6),'edgeB',6,()=>{
+      for(const table of ['omp','omp-rib','omp-fib'])b.change(table,prefix,null,{operation:'withdraw',kind:'table-delete',result:'tloc-unchanged'});
+    });
+    // Independent two-TLOC example. Both OMP paths are retained; only usable
+    // paths participate in the illustrative forwarding selection. Not AAR.
+    const other='10.255.0.1 / public-internet / ipsec';
+    b.table('edgeB','bfd-demo',[[tloc,'UP'],[other,'UP']]);
+    b.table('edgeB','omp-path-demo',[[tloc,prefix,200],[other,prefix,100]]);
+    b.table('edgeB','omp-fib-demo',[[prefix,tloc,'IPsec tunnel*']]);
+    b.episode(after(6),'edgeB',null,()=>{
+      const scenario='TLOC failure / fallback*';
+      b.add('timer',{scenario,key:tloc,span:3,limit:3,unit:'s',result:'bfd-demo-timer',duration:2100});
+      b.change('bfd-demo',tloc,[tloc,'DOWN'],{scenario,kind:'state-transition',result:'bfd-demo-down'});
+      const candidates=Object.values(b.current('omp-path-demo')), active=candidates.filter(x=>b.current('bfd-demo')[x[0]][1]==='UP').sort((a,c)=>c[2]-a[2]), winner=active[0];
+      b.add('best-match',{scenario,table:'omp-path-demo',key:prefix,candidates:candidates.map(x=>row(x[0],x,x===winner?'selected':'miss')),selected:winner[0],result:'bfd-demo-fallback',duration:2100});
+      b.change('omp-fib-demo',prefix,[prefix,winner[0],'IPsec tunnel*'],{scenario,operation:'install',result:'bfd-demo-fallback'});
+      b.hit('omp-fib-demo',prefix,{scenario});b.add('egress-transmit',{scenario,ports:['public-internet'],action:'FORWARD OVER BACKUP*',result:'no-aar'});
+    });
   };
   for(const id of ['stp-8021d','stp-8021w','stp-pvst','stp-rapid-pvst'])lesson[id]=(b,l)=>{
     const rapid=id==='stp-8021w'||id==='stp-rapid-pvst', perVlan=l.packets[0].sample.tree.vlan>0;
@@ -2972,6 +3177,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const state=(port,role,value,details={})=>b.change(table,port,[port,role,value],{kind:'state-transition',...details});
     for(const d of ['sw1','sw2','sw3'])b.table(d,table);
     b.table('sw3','stp-bpdu');b.table('sw3','tree-root');
+    if(perVlan)b.table('sw3','stp-vlan20-port');
     const check=(i)=>b.fields(i,name,['Root ID','Bridge ID','Root path cost']);
     for(const p of l.packets.filter(p=>p.step===0))b.episode(after(p.index),'sw3',p.index,()=>{
       const vlan=p.sample.tree.vlan, k=vlan?'VLAN '+vlan:'CST', fields=check(p.index);
@@ -3000,6 +3206,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('best-match',{table:'stp-bpdu',key:rootKey,fields,candidates:b.rowList('sw3','stp-bpdu','to SW1'),selected:'to SW1',result:'tree-direct'});
       state('to SW1','Root','Forwarding');
       state('to SW2',rapid?'Alternate':'Non-designated',rapid?'Discarding':'Blocking',{result:'tree-bpdu-only'});
+      stpGate(b,table,'to SW2');stpGate(b,table,'to SW1');
+      if(perVlan){
+        const scenario='VLAN 20 tree* (diagram: VLAN 10)', demoTable='stp-vlan20-port';
+        // SW2 is the VLAN 20 root, and SW3 has a direct equal-speed link to it.
+        // Keep the separate modeled instance out of the illustrated VLAN 10 port state.
+        b.change(demoTable,'VLAN 20 / to SW2',['VLAN 20 / to SW2','Root','Forwarding'],{scenario,result:'tree-per-vlan'});
+        stpGate(b,demoTable,'VLAN 20 / to SW2',scenario);
+      }
     });
     b.episode(read(3),'sw3',null,()=>state('to SW1','—','Down',{result:'link-down'}));
     const backup=l.packets.find(p=>p.step===3&&p.proto==='STP');
@@ -3011,10 +3225,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       if(!rapid){
         for(const value of ['Listening','Learning']){
           state('to SW2','Root',value);
+          stpGate(b,table,'to SW2');
           b.add('timer',{table,key:value,span:15,limit:15,unit:'s',result:'forward-delay'});
         }
       }
       state('to SW2','Root','Forwarding',{result:rapid?'tree-fast-promote':'tree-delay-done'});
+      stpGate(b,table,'to SW2');
     });
   };
 
@@ -3047,10 +3263,16 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const fields=routed?b.fields(0,'IPv4',['Destination IP']):b.fields(0,'Ethernet II',['Destination MAC']);
       b.add('field-extract',{table:'aci-endpoint',key,fields,context:[tenant]});
       b.hit('aci-endpoint',key,{fields,context:[tenant],result:routed?'aci-vrf-lookup':'aci-bd-lookup'});
-      b.hit('aci-policy',`${epg} → ${epgOut}`,{result:routed?'aci-contract-permit':'aci-intra-epg'});
+      const policyFields=routed?b.fields(0,'UDP',['Destination port']):[];
+      if(routed)ensure(policyFields[0].value==='50000','ACI permitted fixture destination port');
+      b.hit('aci-policy',`${epg} → ${epgOut}`,{fields:policyFields,result:routed?'aci-contract-permit':'aci-intra-epg'});
       b.add('action-select',{action:'PERMIT'});
     });
     b.episode(read(2),'leafA',null,()=>{
+      if(routed){
+        const fields=b.fields(0,'IPv4',['TTL','Destination IP']);
+        b.add('header-rewrite',{fields,rewrites:['TTL','Destination IP'].map(label=>({label,values:[b.value(0,'IPv4',label),b.value(1,'Inner IPv4',label)]})),result:'aci-ingress-route'});
+      }
       const fields=routed?b.fields(0,'IPv4',['TTL']):b.fields(0,'Ethernet II',['Destination MAC']);
       b.add('encapsulate',{key:`${routed?'VRF':'BD'} VNID ${a.nv}`,fields,context:[a.ta+' → '+a.tb],
         layers:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN','Tenant frame'],retain:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN'],
@@ -3060,13 +3282,30 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     b.episode(after(1),'spine',1,()=>{
       const fields=b.fields(1,'Outer IPv4',['Destination IP']);
       b.hit('aci-underlay',a.tb,{fields,result:'aci-outer-only',outputs:[2]});
+      b.add('header-rewrite',{fields,rewrites:b.compare(1,2,[['Outer IPv4','TTL'],['Outer IPv4','Destination IP'],['Inner IPv4','TTL']]),result:'aci-underlay-ttl'});
     });
     b.episode(after(2),'leafB',2,()=>{
       b.add('decapsulate',{key:String(a.nv),fields:b.fields(2,'VXLAN',['VNID']),layers:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN','Tenant frame'],retain:['Tenant frame']});
       b.hit('aci-endpoint',key,{fields:routed?b.fields(2,'Inner IPv4',['Destination IP']):b.fields(2,'Inner Ethernet II',['Destination MAC']),context:[tenant],result:'aci-local-egress'});
-      b.add('header-rewrite',{rewrites:b.compare(0,3,[['Ethernet II','Destination MAC'],['Ethernet II','Source MAC'],['Ethernet II','VLAN ID'],['IPv4','TTL'],['IPv4','Destination IP']]),
-        action:`SEND VLAN ${o.vlan}`,result:routed?'aci-egress-routed':'aci-egress-bridged',outputs:[3]});
+      const rewrites=[...['Destination MAC','Source MAC'].map(label=>({label,values:[b.value(2,'Inner Ethernet II',label),b.value(3,'Ethernet II',label)]})),
+        {label:'VLAN ID',values:[b.value(0,'Ethernet II','VLAN ID'),b.value(3,'Ethernet II','VLAN ID')]},
+        ...['TTL','Destination IP'].map(label=>({label,values:[b.value(2,'Inner IPv4',label),b.value(3,'IPv4',label)]}))];
+      b.add('header-rewrite',{rewrites,context:['Ingress access VLAN → Egress access VLAN'],action:`SEND VLAN ${o.vlan}`,result:routed?'aci-egress-routed':'aci-egress-bridged',outputs:[3]});
     });
+    if(!routed){
+      const scenario='L2 hardware proxy*', unknown='02:00:00:00:00:99';
+      b.table('leafA','aci-proxy-demo');
+      b.episode(after(3),'leafA',null,()=>{
+        b.hit('aci-proxy-demo',key,{scenario,result:'aci-proxy-leaf-miss'});
+        b.add('encapsulate',{scenario,key:`BD VNID ${a.nv}`,layers:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN','Tenant frame'],retain:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN'],context:['Spine anycast proxy TEP*'],result:'aci-proxy-send'});
+      });
+      b.episode(after(3),'spine',null,()=>{
+        b.hit('aci-coop',key,{scenario,result:'aci-proxy-hit'});
+        b.add('header-rewrite',{scenario,rewrites:[{label:'Outer destination IP*',values:['Anycast proxy TEP*',a.tb]}],result:'aci-proxy-hit'});
+        b.hit('aci-coop',unknown,{scenario,result:'aci-proxy-miss'});
+        b.add('packet-drop',{scenario,key:unknown,action:'DROP AT SPINE*',result:'aci-proxy-miss'});
+      });
+    }
     if(routed)b.episode(after(4),'leafA',4,()=>{
       const fields=b.fields(4,'UDP',['Destination port']);
       b.add('lookup-miss',{table:'aci-policy',key:fields[0].value,fields,
@@ -3123,6 +3362,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       exchange(b,'wire-context',5,request,`${host}${path}`);
       state(b,p.table,'HTTP request','200 · text/html',{action:'RESPOND',outputs:[6]});
     });
+    b.table('web','http-resource-demo',[[path,'Available*']]);
+    b.episode(after(6),'web',null,()=>{
+      const scenario='Missing resource*', table='http-resource-demo';
+      b.hit(table,'/missing.html',{scenario,result:'miss'});
+      b.add('action-select',{scenario,action:'HTTP 404 NOT FOUND*',result:'http-404'});
+    });
     p.received(6,()=>{
       const refs=cols(HTTP,'Status line','Headers','Body');
       stack(b,'decapsulate',6,[ETH,IP,TCP,'HTTP','HTML'],['HTML'],refs,{action:'PARSE HTML'});
@@ -3135,6 +3380,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     ok(finished.from==='client'&&finished.to===server&&finished.tag==='FINISHED','TLS client Finished');
     p.init('client',{[key]:'Await ServerHello'});p.init(server,{[key]:'Await client Finished*'});
     p.result(hello,key,'Handshake keys · server flight*',record,{result:'legacy-not-version'});
+    b.table('client','tls-auth',[['Certificate chain','Pending*'],['CertificateVerify','Pending*'],['Finished','Pending*']]);
+    p.received(serverFinished,()=>{
+      const scenario='Server authentication*';
+      for(const [id,value] of [['Certificate chain','Trusted chain / identity*'],['CertificateVerify','Transcript signature valid*'],['Finished','Transcript MAC valid*']]){
+        b.hit('tls-auth',id,{scenario,result:'tls-auth-modeled'});
+        b.change('tls-auth',id,[id,value],{scenario,kind:'state-transition',result:'tls-auth-modeled'});
+      }
+    });
     p.result(serverFinished,key,'Server Finished verified*',record,{result:serverFinished===hello?'tls-flight-abridged':opaque,outputs:[clientFinished]});
     // TLS 1.3: the client verifies the server first, then sends its own Finished.
     // “Verified” is the success path of this teaching model, not a claim of decrypted/verified sample bytes.
@@ -3149,12 +3402,24 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const p=endpoint(b,l);p.init('client',{WebSocket:'HTTP/1.1'});p.init('web',{WebSocket:'HTTP/1.1'});
     p.result(3,'WebSocket','Upgrade accepted*',cols(HTTP,'Request line','Headers'),{outputs:[4]});
     p.result(4,'WebSocket','OPEN',cols(HTTP,'Status line','Headers'),{action:'SWITCH PARSER'});
+    b.table('web','ws-parser');b.table('client','ws-parser');
+    for(const n of [5,6]){
+      const f=b.fields(n,'WebSocket',['FIN / opcode','Mask / length']), masked=f[1].value.startsWith('1 /');
+      ok(masked===(l.packets[n].from==='client'),'WebSocket masking direction');
+      p.received(n,()=>{
+        b.add('field-extract',{table:'ws-parser',fields:f,key:masked?'Mask = 1':'Mask = 0',result:'ws-mask'});
+        b.add('action-select',{fields:f,action:masked?'UNMASK PAYLOAD*':'READ UNMASKED PAYLOAD*',result:'ws-mask'});
+        b.change('ws-parser','Last frame',['Last frame','TEXT · delivered*'],{result:'ws-mask'});
+      });
+    }
     p.received(7,()=>b.add('action-select',{fields:b.fields(7,'WebSocket',['FIN / opcode','Mask / length']),action:'PONG',outputs:[8]}));
     p.result(10,'WebSocket','Close frames exchanged',cols('WebSocket','FIN / opcode'),{result:'tcp-close-omitted'});
   };
   lessons.webrtc=(b,l)=>{
     const p=endpoint(b,l);p.init('client',{'ICE':'Checking','DTLS-SRTP':'Pending'});p.init('peer',{'DTLS-SRTP':'Pending'});
-    b.table('client','wire-context');
+    b.table('client','wire-context');b.table('client','ice-pairs');
+    const pair=[b.value(8,IP,'Destination IP'),b.value(8,'UDP','Destination port')].join(':');
+    b.episode(before(8),'client',null,()=>b.change('ice-pairs',pair,[pair,'In progress','Not yet nominated'],{result:'ice-check'}));
     p.received(3,()=>{
       const f=b.fields(3,STUN,['Transaction ID','XOR-MAPPED-ADDRESS']);
       b.change('wire-context','Server-reflexive',[ 'Server-reflexive',f[1].value],{fields:f,key:f[1].value,result:'not-selected-yet'});
@@ -3164,6 +3429,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       ok(id===f[0].value,'ICE transaction');
       const tuple=[b.value(8,IP,'Destination IP'),b.value(8,'UDP','Destination port')].join(':');
       b.add('table-lookup',{table:'wire-context',key:id,fields:[...b.fields(8,STUN,['USE-CANDIDATE']),...f],candidates:[candidate(tuple,'Nominated · Binding Success','selected')]});
+      b.change('ice-pairs',tuple,[tuple,'Succeeded','Nominated'],{result:'selected-pair'});
       state(b,p.table,'ICE',tuple,{result:'selected-pair',outputs:[10]});
     });
     p.result(12,'DTLS-SRTP','Verified peer Finished*',dtls,{result:opaque});
@@ -3172,11 +3438,19 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
   };
   lessons.sip=(b,l)=>{
     const p=endpoint(b,l);p.init('client',{'SIP registrar':'Unregistered','Dialog':'Idle'});p.init('peer',{'Dialog':'Early'});
+    b.table('relay','sip-binding');
+    b.episode(after(2),'relay',2,()=>{
+      b.change('sip-binding','UA A*',['UA A*','Contact URI (not encoded)*','Registered*'],{result:'sip-binding-model'});
+    });
     p.result(3,'SIP registrar','Registered*',cols('UDP','Source port','Destination port'),{result:opaque});
+    b.table('client','sip-dialog');
+    b.episode(after(8),'client',8,()=>b.change('sip-dialog','Call*',['Call*','Early'],{result:'sip-dialog-model'}));
+    b.episode(after(10),'client',10,()=>b.change('sip-dialog','Call*',['Call*','Confirmed'],{result:'sip-dialog-model'}));
     p.result(10,'Dialog','Confirmed*',cols('UDP','Source port','Destination port'),{outputs:[11],result:opaque});
     p.result(12,'Dialog','Confirmed · ACK received*',cols('UDP','Destination port'),{outputs:[13],result:opaque});
     p.received(14,()=>b.add('header-parse',{fields:b.fields(14,'RTP',['SSRC','Timestamp','Payload type']),layers:[IP,'UDP','RTP'],result:'media-separate'}));
     p.result(18,'Dialog','BYE received*',cols('UDP','Destination port'),{outputs:[19],result:opaque});
+    b.episode(after(19),'client',null,()=>b.change('sip-dialog','Call*',null,{result:'sip-dialog-model'}));
   };
 
   lessons.rtsp=(b,l)=>{
@@ -3187,6 +3461,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const refs=cols('RTSP','Request line','Headers'), f=fields(b,9,refs);
       b.add('field-extract',{table:'wire-context',fields:f,key:'RTP/AVP · UDP'});
       b.change('wire-context',session(),[session(),'UDP 50000–50001*']);
+      b.add('action-select',{table:'wire-context',key:'client_port=50000-50001',branches:[{title:'RTSP',nodes:['TCP control'],result:'selected',tone:'neutral'},{title:'RTP / RTCP',nodes:['UDP media ports'],result:'selected',tone:'data'}],result:'rtsp-transport'});
       state(b,p.table,'RTSP','Ready',{outputs:[10]});
     });
     p.received(11,()=>{
@@ -3205,6 +3480,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.result(5,'RTMP stream','Handshake complete*',tp,{result:opaque});
     p.result(8,'RTMP stream','Stream ID allocated*',tp,{result:opaque,outputs:[9]});
     p.result(10,'RTMP stream','Publishing*',tp,{result:opaque,outputs:[11]});
+    b.table('web','rtmp-message-demo',[['Chunk stream 6*','Message A · 0 / 256 B']]);
+    b.episode(after(13),'web',null,()=>{
+      const scenario='Chunk reassembly*', table='rtmp-message-demo';
+      b.change(table,'Chunk stream 6*',['Chunk stream 6*','Message A · 128 / 256 B'],{scenario,result:'rtmp-chunk'});
+      b.change(table,'Chunk stream 6*',['Chunk stream 6*','Message A · 256 / 256 B'],{scenario,result:'rtmp-chunk'});
+      b.add('action-select',{scenario,action:'DELIVER COMPLETE MESSAGE*',result:'rtmp-chunk'});
+      b.change(table,'Chunk stream 6*',null,{scenario,result:'rtmp-chunk'});
+    });
     p.received(13,()=>stack(b,'decapsulate',13,[IP,TCP,'RTMP','Video*'],['Video*'],tp,{result:opaque}));
     p.result(14,'RTMP stream','Deleted*',tp,{result:opaque});
   };
@@ -3215,6 +3498,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.result(5,'QUIC keys','Handshake → 1-RTT send keys*',ref,{result:opaque,outputs:[6]});
     p.result(6,'QUIC keys','Verified client Finished*',ref,{result:opaque});
     p.received(7,()=>stack(b,'decapsulate',7,['UDP','QUIC 1-RTT','HTTP/3*'],['HTTP/3*'],ref,{result:opaque,action:'DELIVER STREAM 0*',outputs:[8]}));
+    b.table('web','quic-stream-demo',[['Stream 0','0–99 missing'],['Stream 4','0–99 pending']]);
+    b.episode(after(9),'web',null,()=>{
+      const scenario='Independent streams*', table='quic-stream-demo';
+      b.add('action-select',{scenario,key:'Lost packet contains stream 0 bytes',branches:[{title:'Stream 0',nodes:['0–99 gap'],result:'dropped',tone:'neutral'},{title:'Stream 4',nodes:['0–99 received'],result:'selected',tone:'data'}],result:'quic-stream-isolation'});
+      b.change(table,'Stream 4',['Stream 4','0–99 delivered'],{scenario,result:'quic-stream-isolation'});
+      b.add('action-select',{scenario,key:'New packet number*',action:'RETRANSMIT STREAM 0 DATA*',result:'quic-retry-data'});
+      b.change(table,'Stream 0',['Stream 0','0–99 delivered'],{scenario,result:'quic-stream-isolation'});
+    });
   };
   lessons.udp=(b,l)=>{
     const p=endpoint(b,l), r=cols('UDP','Destination port','Length');
@@ -3228,6 +3519,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       ok(l.packets[6].lost,'UDP burst loss');
       b.add('action-select',{table:'wire-context',key:port,candidates:[candidate(`#${6+1}`,'No UDP retransmit','miss'),candidate(`#${7+1}`,'Independent datagram','selected')],result:'udp-no-retry'});
     });
+    b.episode(after(7),'web',null,()=>{
+      const scenario='Closed UDP port*', absent=port==='65535'?'65534':'65535';
+      b.hit('wire-context',absent,{scenario,result:'miss'});
+      b.add('packet-drop',{scenario,key:absent,action:'DROP DATAGRAM*',result:'udp-closed'});
+      b.add('action-select',{scenario,action:'ICMP 3 / 3*',result:'icmp-error-eligible'});
+    });
   };
   lessons.ipv6=(b,l)=>{
     const p=endpoint(b,l), IC='ICMPv6';
@@ -3235,7 +3532,9 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const router=b.value(2,'IPv6','Source IP');
     b.table('client','ipv6-address',[[ll,'Tentative']]);b.table('client','ipv6-router');b.table('router','ipv6-neighbor');
     b.episode(after(0),'client',0,()=>{
-      b.add('header-parse',{fields:b.fields(0,IC,['Type','Target address']),key:ll,result:'local-observation'});
+      const f=[...b.fields(0,'IPv6',['Source IP','Destination IP']),...b.fields(0,ETH,['Destination MAC']),...b.fields(0,IC,['Type','Target address'])];
+      b.add('header-parse',{fields:f,key:ll,result:'dad-multicast'});
+      b.add('timer',{table:'ipv6-address',key:'RetransTimer*',span:1,limit:1,unit:'s',result:'dad-wait',duration:1600});
       b.change('ipv6-address',ll,[ll,'Preferred*'],{kind:'state-transition',result:'dad-assumed'});
     });
     p.received(2,()=>{
@@ -3244,7 +3543,11 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.change('ipv6-router',router,[router,f[0].value,f[1].value]);
       b.change('ipv6-address',global,[global,'Tentative'],{key:prefix,outputs:[3]});
     });
-    b.episode(after(3),'client',3,()=>b.change('ipv6-address',global,[global,'Preferred*'],{kind:'state-transition',fields:b.fields(3,IC,['Target address']),result:'dad-assumed'}));
+    b.episode(after(3),'client',3,()=>{
+      b.add('field-extract',{fields:[...b.fields(3,'IPv6',['Source IP','Destination IP']),...b.fields(3,ETH,['Destination MAC']),...b.fields(3,IC,['Target address'])],key:global,result:'dad-multicast'});
+      b.add('timer',{table:'ipv6-address',key:'RetransTimer*',span:1,limit:1,unit:'s',result:'dad-wait',duration:1600});
+      b.change('ipv6-address',global,[global,'Preferred*'],{kind:'state-transition',fields:b.fields(3,IC,['Target address']),result:'dad-assumed'});
+    });
     p.received(5,()=>{
       const f=b.fields(5,IC,['Target address','Flags','Target link-layer address']);
       b.add('field-extract',{table:'ipv6-neighbor',key:ll,fields:f});
@@ -3256,6 +3559,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.received(0,()=>b.add('header-parse',{fields:b.fields(0,DNS,['Question','Transaction ID']),layers:[IP,'UDP',DNS],result:'visible-dns'}));
     p.received(8,()=>{
       stack(b,'decapsulate',8,[TCP,TLS,'HTTP + DNS*'],['HTTP + DNS*'],record,{result:opaque});
+      b.add('action-select',{branches:[{title:'Network observer',nodes:['IP','TCP','TLS ciphertext'],result:'selected',tone:'neutral'},{title:'DoH endpoint',nodes:['HTTP*','DNS query*'],result:'selected',tone:'data'}],result:'doh-boundary'});
       state(b,p.table,'DoH','DNS request → HTTP response*',{outputs:[9]});
     });
   };
@@ -3266,9 +3570,22 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('field-extract',{table:t,key,fields:f});b.change(t,key,[key,'Collected*']);
     });
     b.episode(before(7),'dns',6,()=>{
-      b.add('table-lookup',{table:t,key:'Trust anchor → DS → DNSKEY → A',candidates:[candidate('Trust anchor','Parent chain*'),candidate('DS','DNSKEY digest*'),candidate('DNSKEY','RRSIG*'),candidate('A','RRset*','selected')],result:'crypto-omitted',action:'SET AD*',outputs:[7]});
+      // Model trust decisions, never claim cryptographic verification of synthetic bytes.
+      const stages=[['Trust anchor','Parent DS signature valid*'],['DS + RRSIG','Child DNSKEY digest matches*'],['DNSKEY + RRSIG','DNSKEY RRset signature valid*'],['A + RRSIG','Answer RRset signature valid*']];
+      for(const [key,value] of stages){
+        b.hit(t,key,{result:'crypto-omitted'});
+        b.change(t,key,[key,value],{kind:'state-transition',result:'crypto-omitted'});
+      }
+      b.add('action-select',{table:t,key:'Trust anchor → DS → DNSKEY → A',action:'SET AD*',result:'crypto-omitted',outputs:[7]});
     });
     p.received(7,()=>b.add('header-parse',{fields:b.fields(7,DNS,['Flags','Question']),key:'AD',result:'ad-resolver'}));
+    b.table('dns','dnssec-demo',[['Parent DS','Digest A*'],['Child DNSKEY','Digest B*']]);
+    b.episode(after(7),'dns',null,()=>{
+      const scenario='DNSSEC bogus response*';
+      b.add('table-lookup',{scenario,table:'dnssec-demo',key:'DS digest ≠ DNSKEY digest',candidates:[candidate('Parent DS','Digest A*','match'),candidate('Child DNSKEY','Digest B*','miss')],result:'dnssec-bogus'});
+      b.change('dnssec-demo','Validation',['Validation','BOGUS'],{scenario,kind:'state-transition',result:'dnssec-bogus'});
+      b.add('action-select',{scenario,action:'SERVFAIL · AD=0*',result:'dnssec-bogus'});
+    });
   };
   lessons.icmp=(b,l)=>{
     const p=endpoint(b,l), IC='ICMP';
@@ -3277,7 +3594,8 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const value=Number(f[0].value)-(n===4?1:0);
       ok(value===1,'TTL reaches 1 at reporting hop');
       b.add('field-extract',{fields:f,key:n===4?'2 → 1 (first hop omitted)':'TTL = 1',result:'ttl-at-hop'});
-      b.add('packet-drop',{rewrites:[{label:'TTL',values:[String(value),'0']}],action:'DROP',result:'ttl-expired',outputs:[ret]});
+      b.add('packet-drop',{rewrites:[{label:'TTL',values:[String(value),'0']}],action:'DROP',result:'ttl-expired'});
+      b.add('encapsulate',{key:'ICMP 11 / 0',layers:[IP,'ICMP Type 11 / Code 0','Quoted original IP header + data*'],retain:[IP,'ICMP Type 11 / Code 0'],action:'RETURN ERROR',result:'icmp-quote',outputs:[ret]});
     });
     b.table('web','wire-context');
     p.received(8,()=>{
@@ -3294,13 +3612,23 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('field-extract',{table:t,fields:f,key:'T1 · T2 · T3 → T4*',result:'ntp-local'});
       const stamp=x=>Number(x.split('·').at(-1).trim().replace(/ s$/,''));
       const [t1,t2,t3]=f.map(x=>stamp(x.value)), t4=.1875;
-      b.change(t,'T4*',['T4*',`${t4} s`],{result:'ntp-local'});
-      b.add('table-lookup',{table:t,key:'θ / δ',candidates:[candidate('Offset',`${((t2-t1)+(t3-t4))/2} s*`,'selected'),candidate('Delay',`${(t4-t1)-(t3-t2)} s*`,'selected')],result:'ntp-local'});
+      for(const [i,stamp] of [t1,t2,t3,t4].entries())b.change(t,'T'+(i+1)+(i===3?'*':''),['T'+(i+1)+(i===3?'*':''),`${stamp} s`],{fields:i===3?[]:[f[i]],result:'ntp-local'});
+      const terms=[t2-t1,t3-t4,t4-t1,t3-t2];
+      const offset=(terms[0]+terms[1])/2, delay=terms[2]-terms[3];
+      b.add('action-select',{table:t,key:'θ = ((T2−T1)+(T3−T4))/2',ntpCalc:{stamps:[t1,t2,t3,t4],terms:terms.slice(0,2),mode:'offset',answer:offset},result:'ntp-local',duration:3000});
+      b.add('action-select',{table:t,key:'δ = (T4−T1)−(T3−T2)',ntpCalc:{stamps:[t1,t2,t3,t4],terms:terms.slice(2),mode:'delay',answer:delay},result:'ntp-local',duration:3000});
+      b.change(t,'Offset θ',['Offset θ',`${offset} s*`],{result:'ntp-local'});
+      b.change(t,'Delay δ',['Delay δ',`${delay} s*`],{result:'ntp-local'});
     });
   };
   lessons.pppoe=(b,l)=>{
     const p=endpoint(b,l);p.init('router',{'PPP':'Discovery'});const sid=b.value(3,'PPPoED','Session ID');
+    b.table('router','ppp-phases',[['Session','Discovery']]);
     p.result(3,'PPP',`${sid} · LCP`,cols('PPPoED','Code','Session ID','Service-Name'),{outputs:[4]});
+    b.episode(after(3),'router',3,()=>b.change('ppp-phases','Session',['Session','LCP negotiation'],{result:'ppp-phase'}));
+    b.episode(after(7),'router',null,()=>b.change('ppp-phases','Session',['Session','Authentication'],{result:'ppp-phase'}));
+    b.episode(after(10),'router',10,()=>b.change('ppp-phases','Session',['Session','IPCP negotiation'],{result:'ppp-phase'}));
+    b.episode(after(16),'router',16,()=>b.change('ppp-phases','Session',['Session','IPv4 open'],{result:'ppp-phase'}));
     p.result(16,'PPP',`${sid} · IPv4 open*`,cols('PPP IPCP','Session ID','PPP Code / ID'));
     p.received(17,()=>{
       ok(b.value(18,PPP,'Session ID')===sid,'PPPoE live session');
@@ -3316,6 +3644,15 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     }
     p.result(6,'Wi-Fi','Associated · controlled port closed*',cols('802.11','Frame control'),{outputs:[7],result:opaque});
     const r=cols(EAPOL,'Key Information','Replay Counter','Key Nonce');
+    b.table('client','wifi-keys',[['PTK','Pending*'],['GTK','Pending*']]);b.table('router','wifi-keys',[['Controlled port','Closed*']]);
+    p.received(7,()=>b.add('field-extract',{table:'wifi-keys',fields:b.fields(7,EAPOL,['Key Information','Replay Counter']),key:'M1 · ANonce*',result:'wifi-key-model'}));
+    p.received(9,()=>{
+      const fields=b.fields(9,EAPOL,['Key Information','Replay Counter']);
+      b.add('action-select',{table:'wifi-keys',fields,action:'VERIFY MIC / REPLAY COUNTER*',result:'wifi-key-model'});
+      b.change('wifi-keys','PTK',['PTK','Installed*'],{result:'wifi-key-model'});
+      b.change('wifi-keys','GTK',['GTK','Installed*'],{result:'wifi-key-model'});
+    });
+    p.received(10,()=>b.change('wifi-keys','Controlled port',['Controlled port','Authorized*'],{result:'wifi-key-model'}));
     p.result(8,'4-way','M2 verified*',r,{outputs:[9],result:opaque});
     p.result(10,'4-way','M4 received · usable keys*',cols(EAPOL,'Key Information','Replay Counter','Key MIC'),{result:opaque});
   }
@@ -3323,6 +3660,17 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
   lessons.radius=(b,l)=>{
     const p=endpoint(b,l);p.init('router',{'802.1X':'Unauthorized*','WLAN data':'Blocked*'});
     p.init('client',{'EAP-TLS':'Negotiating'});
+    b.table('router','radius-pending');
+    for(const n of [2,6,10,14]){
+      const id=b.value(n,'RADIUS','Identifier');
+      b.episode(before(n),'router',null,()=>b.change('radius-pending',id,[id,'Access-Request outstanding'],{result:'radius-correlation'}));
+      ok(id===b.value(n+1,'RADIUS','Identifier'),'RADIUS response identifier');
+      p.received(n+1,()=>{
+        const fields=b.fields(n+1,'RADIUS',['Identifier','Code']);
+        b.hit('radius-pending',id,{fields,result:'radius-correlation'});
+        b.change('radius-pending',id,null,{result:'radius-correlation'});
+      });
+    }
     p.received(3,()=>stack(b,'decapsulate',3,[IP,'UDP','RADIUS','EAP*'],['EAP*'],cols('RADIUS','Identifier','EAP-Message','State'),{action:'RELAY EAP',outputs:[4]}));
     p.result(12,'EAP-TLS','Protected success indication*',cols('EAP','EAP Type','EAP-TLS Flags'),{result:opaque,outputs:[13]});
     p.result(15,'802.1X','Access-Accept · EAP success*',cols('RADIUS','Code','Identifier','EAP-Message'),{outputs:[16],result:'keys-separate'});
@@ -3332,6 +3680,10 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const p=endpoint(b,l);p.init('router',{'Guest session':'Restricted*'});
     p.result(5,'Guest session','Restricted*',cols(HTTP,'Request line','Headers'),{action:'REDIRECT 302',outputs:[6]});
     p.result(12,'Guest session','Allowed*',cols(HTTP,'Request line','Body'),{action:'REDIRECT 302',outputs:[13],result:'example-only'});
+    b.table('router','portal-policy',[['Guest session','Restricted*']]);
+    b.episode(after(5),'router',5,()=>b.add('table-lookup',{table:'portal-policy',key:'HTTP probe',candidates:[candidate('Portal','Redirect','selected'),candidate('General access','Blocked','miss')],result:'portal-policy'}));
+    b.episode(after(12),'router',12,()=>b.change('portal-policy','Guest session',['Guest session','Allowed*'],{result:'portal-policy'}));
+    b.episode(after(17),'router',null,()=>b.hit('portal-policy','Guest session',{result:'portal-policy'}));
   };
   lessons.smtp=(b,l)=>{
     const p=endpoint(b,l);p.init('web',{'SMTP submission':'Pending'});p.init('mx',{'SMTP relay':'Plain greeting*'});
@@ -3344,11 +3696,25 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     });
     p.result(25,'SMTP relay','STARTTLS requested*',cols(TCP,'Destination port'),{result:opaque,outputs:[26]});
     p.result(29,'SMTP relay','Protected relay · new EHLO*',record,{result:opaque,outputs:[30]});
+    b.table('web','smtp-queue');
+    b.episode(after(13),'web',13,()=>b.change('smtp-queue','Message A*',['Message A*','Accepted for queue*'],{result:'smtp-envelope'}));
+    b.episode(after(18),'web',18,()=>b.change('smtp-queue','Message A*',['Message A*','Next-hop MX resolved*'],{result:'smtp-queue'}));
+    b.episode(after(35),'web',35,()=>{
+      b.hit('smtp-queue','Message A*',{result:'smtp-queue'});
+      b.change('smtp-queue','Message A*',null,{result:'smtp-queue'});
+    });
   };
   lessons.pop3=(b,l)=>{
     const p=endpoint(b,l);p.init('web',{'POP3':'AUTHORIZATION','Message 1':'Present*'});
     p.result(9,'POP3','TRANSACTION*',record,{result:opaque,outputs:[10]});
     p.result(17,'Message 1','Marked for deletion*',record,{result:opaque,outputs:[18]});
+    b.table('web','pop-abort-demo',[['Message 1','Present']]);
+    b.episode(after(20),'web',null,()=>{
+      const scenario='Disconnect without QUIT*', table='pop-abort-demo';
+      b.change(table,'Message 1',['Message 1','Marked'],{scenario,result:'pop-abort'});
+      b.add('action-select',{scenario,action:'TCP DISCONNECT · NO UPDATE*',result:'pop-abort'});
+      b.change(table,'Message 1',['Message 1','Present'],{scenario,result:'pop-abort'});
+    });
     p.received(19,()=>{
       state(b,p.table,'POP3','UPDATE*',{result:opaque});
       b.change(p.table,'Message 1',null,{operation:'delete',result:'pop-update',outputs:[20]});
@@ -3360,6 +3726,13 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.result(10,'IMAP','Selected · INBOX*',record,{result:opaque});
     p.result(14,'IMAP','Selected · IDLE active*',record,{result:opaque});
     p.result(15,'Mailbox','3 EXISTS*',record,{result:opaque});
+    b.table('client','imap-demo',[['UID 101*','Sequence 1'],['UID 102*','Sequence 2'],['UID 103*','Sequence 3']]);
+    b.episode(after(17),'client',null,()=>{
+      const scenario='Sequence renumbering*',table='imap-demo';
+      b.change(table,'UID 101*',null,{scenario,result:'imap-uid'});
+      b.change(table,'UID 102*',['UID 102*','Sequence 1'],{scenario,result:'imap-uid'});
+      b.change(table,'UID 103*',['UID 103*','Sequence 2'],{scenario,result:'imap-uid'});
+    });
     p.result(17,'IMAP','Selected · IDLE ended*',record,{result:opaque});
   };
   lessons.ftp=(b,l)=>{
@@ -3370,12 +3743,35 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('field-extract',{table:'wire-context',key:`${host}:${port}`,fields:f});
       b.change('wire-context','Data',['Data',`${host}:${port}`],{outputs:[12],result:'ftp-pasv'});
     });
+    b.table('client','ftp-sockets');
+    const ctrlPort=b.value(0,TCP,'Source port'), dataPort=b.value(12,TCP,'Source port'), serverPort=b.value(12,TCP,'Destination port');
+    const ctrl='TCP '+ctrlPort+' ↔ 21', data='TCP '+dataPort+' ↔ '+serverPort;
+    b.episode(after(2),'client',2,()=>b.change('ftp-sockets',ctrl,[ctrl,'Control','Established'],{result:'ftp-control'}));
     p.result(13,'Data connection','Data TCP · handshake completes with ACK',cols(TCP,'Source port','Destination port','Flags'),{outputs:[14]});
+    b.episode(after(14),'client',14,()=>b.change('ftp-sockets',data,[data,'Data','Established'],{fields:b.fields(14,TCP,['Source port','Destination port']),result:'ftp-data'}));
+    p.received(19,()=>{
+      const fields=b.fields(19,TCP,['Source port','Destination port']);
+      b.hit('ftp-sockets',data,{fields,result:'ftp-data'});
+      b.add('action-select',{table:'ftp-sockets',key:data,action:'DELIVER FILE BYTES*',result:'ftp-data'});
+    });
+    p.received(20,()=>b.change('ftp-sockets',data,[data,'Data','Peer FIN · read EOF'],{fields:b.fields(20,TCP,['Flags','Source port']),result:'ftp-data'}));
+    p.received(21,()=>b.hit('ftp-sockets',ctrl,{fields:b.fields(21,TCP,['Source port','Destination port']),result:'ftp-control'}));
     p.result(21,'Data connection','Transfer complete · 226 (control)',cols(TCP,'Source port','Destination port'));
   };
   lessons.smb=(b,l)=>{
     const p=endpoint(b,l);p.init('client',{'SMB2':'Await dialect','File handle':'—'});
     const r=cols('SMB2','Command','Message ID','Status');
+    b.table('client','smb-pending');
+    for(const n of [3,5,7,9,11,13,15]){
+      const key=b.value(n,'SMB2','Message ID'), fields=b.fields(n,'SMB2',['Command','Message ID']);
+      b.episode(before(n),'client',null,()=>b.change('smb-pending',key,[key,fields[0].value,'Outstanding'],{fields,result:'smb-pending'}));
+      ok(b.value(n+1,'SMB2','Message ID')===key,'SMB response MessageId');
+      p.received(n+1,()=>{
+        const f=b.fields(n+1,'SMB2',['Message ID','Status']);
+        b.hit('smb-pending',key,{fields:f,result:'smb-correlated'});
+        b.change('smb-pending',key,null,{operation:'delete',result:'smb-correlated'});
+      });
+    }
     for(const [n,v] of [[4,'Dialect negotiated*'],[6,'Continuation required*'],[8,'Session authenticated*'],[10,'Tree connected*']])p.result(n,'SMB2',v,r);
     p.result(12,'File handle','Open*',r);p.result(16,'File handle','Closed*',r);
   };
@@ -3383,7 +3779,13 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const p=endpoint(b,l);p.init('client',{'SSH transport':'Clear identification','SSH user':'Not authenticated','SSH channel':'Closed'});
     const t=cols(TCP,'Source port','Destination port');
     p.result(4,'SSH transport','Key exchange begins*',cols('SSH Identification','Identification line'));
+    b.table('client','ssh-auth',[['Server host key','Pending*'],['User key','Pending*']]);
+    b.episode(after(8),'client',8,()=>{
+      b.add('action-select',{action:'CHECK HOST KEY / KEX SIGNATURE*',result:'ssh-host'});
+      b.change('ssh-auth','Server host key',['Server host key','Trusted*'],{result:'ssh-host'});
+    });
     p.result(9,'SSH transport','Inbound keys switch on peer NEWKEYS*',t,{result:opaque});
+    b.episode(after(18),'client',18,()=>b.change('ssh-auth','User key',['User key','User authenticated*'],{result:'ssh-user'}));
     p.result(18,'SSH user','Authenticated*',t,{result:opaque});
     p.result(20,'SSH channel','Open*',t,{result:opaque});
   };
@@ -3391,7 +3793,11 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const p=endpoint(b,l);p.init('relay',{'HTTP proxy':'Idle','CONNECT':'Idle'});
     p.result(3,'HTTP proxy','Absolute URI → upstream socket*',cols(HTTP,'Request line','Headers'),{outputs:[4]});
     p.result(10,'CONNECT','Authority → new upstream socket*',cols(HTTP,'Request line','Headers'),{outputs:[11]});
-    p.result(13,'CONNECT','Tunnel ready*',cols(TCP,'Flags','Destination port'),{device:'relay',outputs:[14]});
+    p.result(13,'CONNECT','Upstream TCP established*',cols(TCP,'Flags','Destination port'),{device:'relay',outputs:[14]});
+    b.table('relay','proxy-sockets');
+    b.episode(after(2),'relay',2,()=>b.change('proxy-sockets','Client TCP',['Client TCP','Established'],{fields:b.fields(2,TCP,['Source port','Destination port']),result:'proxy-legs'}));
+    b.episode(after(13),'relay',13,()=>b.change('proxy-sockets','Upstream TCP',['Upstream TCP','Established'],{fields:b.fields(13,TCP,['Source port','Destination port']),result:'proxy-legs'}));
+    b.episode(after(14),'relay',14,()=>b.add('action-select',{branches:[{title:'Client TCP',nodes:['TLS bytes'],result:'selected',tone:'data'},{title:'Upstream TCP',nodes:['Same TLS bytes'],result:'selected',tone:'data'}],result:'proxy-connect',action:'BLIND RELAY*'}));
     p.received(15,()=>stack(b,'encapsulate',15,['Client TCP','Relay bytes','Upstream TCP'],['Upstream TCP'],record,{result:'relay-no-tls-termination',outputs:[16]}));
   };
   lessons.socks=(b,l)=>{
@@ -3399,6 +3805,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.result(3,'SOCKS5','Method selected*',cols('SOCKS5','Version','Command / method'),{outputs:[4]});
     p.result(5,'SOCKS5','Connect to requested destination*',cols('SOCKS5','Command / method','Destination'),{outputs:[6]});
     p.result(9,'SOCKS5','Byte relay ready',cols('SOCKS5','Command / method','Bound endpoint'),{outputs:[10]});
+    b.table('relay','socks-target');
+    b.episode(after(5),'relay',5,()=>{
+      const f=b.fields(5,'SOCKS5',['Destination']);
+      b.change('socks-target','CONNECT',['CONNECT',f[0].value,'Pending'],{fields:f,result:'socks-target'});
+    });
+    b.episode(after(8),'relay',8,()=>b.change('socks-target','CONNECT',['CONNECT',b.value(5,'SOCKS5','Destination'),'TCP established'],{result:'socks-target'}));
   };
   lessons.reverse=(b,l)=>{
     const p=endpoint(b,l);p.init('web',{'Frontend TLS':'Handshake','Upstream HTTP':'No selected upstream'});
@@ -3406,6 +3818,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.received(6,()=>{
       stack(b,'decapsulate',6,[TCP,TLS,'HTTP request*'],['HTTP request*'],record,{result:opaque});
       state(b,p.table,'Upstream HTTP','New connection to backend*',{outputs:[7]});
+      b.add('action-select',{branches:[{title:'Frontend',nodes:['TLS terminates here'],result:'selected',tone:'neutral'},{title:'Backend',nodes:['New HTTP request'],result:'selected',tone:'data'}],result:'reverse-legs'});
     });
     p.received(11,()=>stack(b,'encapsulate',11,[TCP,TLS,'HTTP response*'],[TCP,TLS],cols(HTTP,'Status line','Headers'),{action:'PROTECT RESPONSE*',outputs:[12]}));
   };
@@ -3419,6 +3832,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.change(t,a,[a,'Inbound receive index*'],{fields:f,key:a});
     });
     b.episode(after(1),'relay',1,()=>b.change(t,z,[z,'Inbound receive index*'],{result:opaque}));
+    b.table('client','wg-allowed-demo',[['203.0.113.0/24','Peer gateway*'],['0.0.0.0/0','Other peer*']]);
+    b.episode(before(2),'client',null,()=>{
+      const scenario='Cryptokey routing*', address='203.0.113.10',table='wg-allowed-demo',rows=Object.values(b.current(table));
+      const chosen=root.ExplorerProcessing.ipv4Lookup(address,rows);
+      b.add('best-match',{scenario,table,key:address,candidates:chosen.candidates,selected:chosen.selected[0],result:'wg-allowed'});
+    });
     p.received(2,()=>{
       exchange(b,t,2,cols(WG,'Receiver index','Counter'),z);
       stack(b,'decapsulate',2,[IP,'UDP',WG,'Inner IP*'],['Inner IP*'],cols(WG,'Receiver index','Counter'),{result:opaque,outputs:[3]});
@@ -3429,17 +3848,41 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
   lessons.ipsec=(b,l)=>{
     const p=endpoint(b,l), t='sad', ESP='ESP';
     const inSpi=b.value(4,ESP,'SPI'), retSpi=b.value(7,ESP,'SPI');
-    b.table('client',t);b.table('relay',t);
+    b.table('client',t);b.table('relay',t);b.table('relay','esp-window',[[inSpi,'0','—']]);
     p.received(3,()=>b.change(t,retSpi,[retSpi,'Inbound · ESP*','Active*'],{fields:b.fields(3,'IKEv2',['Exchange type','Message ID']),result:'child-sa-sample'}));
     b.episode(after(3),'relay',3,()=>b.change(t,inSpi,[inSpi,'Inbound · ESP*','Active*'],{result:'child-sa-sample'}));
     for(const [n,key] of [[4,inSpi],[7,retSpi]])p.received(n,()=>{
       exchange(b,t,n,cols(ESP,'SPI','Sequence'),key);
+      if(n===4){
+        const fields=b.fields(n,ESP,['Sequence']), seq=Number(fields[0].value);
+        ok(Number.isInteger(seq)&&seq>0,'ESP positive sequence');
+        b.add('table-lookup',{table:'esp-window',key:`Sequence ${seq}`,fields,candidates:[candidate('Replay window','New sequence*','selected')],result:'esp-new'});
+        b.add('action-select',{key:'ESP integrity',action:'AUTHENTICATE*',result:opaque});
+        b.change('esp-window',key,[key,String(seq),String(seq)],{fields,result:'esp-commit'});
+      }
       stack(b,'decapsulate',n,[IP,'UDP',ESP,'Inner IP*'],['Inner IP*'],cols(ESP,'SPI','Sequence'),{result:opaque,action:'AUTHENTICATE / OPEN*',outputs:n===4?[5]:[]});
+    });
+  };
+  // Independent replay of an already authenticated sequence number.
+  const ipsecBase=lessons.ipsec;
+  lessons.ipsec=(b,l)=>{
+    ipsecBase(b,l);
+    const spi=b.value(4,'ESP','SPI'), seq=b.value(4,'ESP','Sequence');
+    b.episode(after(7),'relay',null,()=>{
+      const scenario='ESP duplicate*', table='esp-window';
+      b.hit(table,spi,{scenario,key:`Sequence ${seq}`,result:'esp-duplicate'});
+      b.add('packet-drop',{scenario,key:`SPI ${spi} / Seq ${seq}`,action:'DROP DUPLICATE*',branches:[{title:'Replay check',nodes:['Already received'],result:'dropped',tone:'neutral'}],result:'esp-duplicate'});
     });
   };
   lessons.modbus=(b,l)=>{
     const p=endpoint(b,l), t='virtual-request', M='Modbus/TCP';
     b.table('lan',t,[['FC 03','Virtual holding registers*']]);
+    for(const [n,response] of [[5,6],[7,8]])p.received(n,()=>{
+      const f=b.fields(n,M,['Transaction ID','Unit ID','Function']);
+      ok(f[0].value===b.value(response,M,'Transaction ID'),'Modbus write response correlation');
+      b.add('field-extract',{fields:f,key:f[0].value,result:'pdu-omitted'});
+      b.add('action-select',{key:f[2].value,action:'VIRTUAL EXAMPLE ONLY',result:'pdu-omitted',outputs:[response]});
+    });
     for(const [n,response] of [[3,4],[9,10]])p.received(n,()=>{
       const f=b.fields(n,M,['Transaction ID','Unit ID','Function']);
       const rsp=b.value(response,M,'Transaction ID');ok(f[0].value===rsp,'virtual transaction id');
@@ -3463,6 +3906,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       p.result(0,key,'Controller endpoint learned over DTLS*',dtls,{result:opaque,outputs:[1]});
       p.result(2,key,'TCP established · TLS pending',cols(TCP,'Flags','Acknowledgement'),{outputs:[3]});
       p.result(3,key,'TCP established · TLS pending',cols(TCP,'Flags','Acknowledgement'),{outputs:[4]});
+    }
+    b.table('wanEdge','sdwan-auth',[['Controller certificate','Pending*']]);b.table('ctrl','sdwan-auth',[['Edge certificate','Pending*'],['CertificateVerify','Pending*']]);
+    for(const [n,device,key,value] of [[d?7:6,'wanEdge','Controller certificate','Trusted / authorized*'],[d?9:8,'ctrl','Edge certificate','Trusted / authorized*'],[d?10:9,'ctrl','CertificateVerify','Signature valid*']]){
+      p.received(n,()=>{
+        const layer=d?DTLS:TLS, f=b.fields(n,layer,['Message type','Message length']);
+        b.add('header-parse',{table:'sdwan-auth',fields:f,key,result:'sdwan-auth-modeled'});
+        b.change('sdwan-auth',key,[key,value],{kind:'state-transition',result:'sdwan-auth-modeled'});
+      },device);
     }
     const n=d?15:14, clientFinished=n-3, serverFinished=n-1, version=(d?'DTLS':'TLS')+' 1.2';
     ok(l.packets[clientFinished].tag==='Finished'&&l.packets[clientFinished].to==='ctrl'&&l.packets[serverFinished].tag==='Finished'&&l.packets[serverFinished].to==='wanEdge','SD-WAN Finished direction');
@@ -4010,6 +4461,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     return [id,{...v,base:v.network}];
   }));
   const processing={
+    'scenario-model':['獨立教學情境，非封包擷取','Independent teaching model, not a packet capture'],
     mode:['播放深度','Playback depth'],basic:['基本','Basic'],deep:['深入處理','Deep Dive'],device:['設備狀態','Device state'],selectDevice:['設備','Device'],
     logical:['邏輯處理流程','Logical processing'],clock:['教學時間','Presentation'],snapshot:['目前教學時間點的模擬狀態，非實機輸出。','Simulated state at the current presentation time; not device output.'],
     wire:['觸發樣本的封包時間','Trigger packet sample time'],seek:['教學事件進度','Seek presentation event'],prev:['上一個事件','Previous event'],next:['下一個事件','Next event'],single:['單步播放下一個事件','Play the next event'],
@@ -4025,6 +4477,8 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     'table-aci-class':['入口分類','Ingress classification'],
     'table-aci-endpoint':['ACI Endpoint Table','ACI endpoint table'],
     'table-aci-coop':['Spine COOP 登錄','Spine COOP repository'],
+    'table-mac-filter-demo':['MAC 表（同埠過濾示例）','MAC table (same-port filter example)'],
+    'table-stp-vlan20-port':['VLAN 20 介面狀態（獨立情境）','VLAN 20 port state (separate example)'],
     'table-aci-underlay':['Fabric Underlay','Fabric underlay'],
     'table-aci-policy':['EPG 政策／Contract','EPG policy / contract'],
     'result-tree-root':['此 Instance 的根橋','Root of this instance'],
@@ -4034,6 +4488,21 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     'result-tree-bpdu-only':['收 BPDU，但不轉送資料','Receive BPDUs, do not forward data'],
     'result-tree-fast-promote':['Alternate → Root／Forwarding','Alternate → root / forwarding'],
     'result-tree-delay-done':['兩段 Forward Delay 已結束','Both Forward Delay phases completed'],
+    'result-tree-data-gate':['分別判斷 BPDU、MAC 學習與資料轉送','BPDU, MAC learning and data forwarding are separate'],
+    'result-tree-per-vlan':['同一實體鏈路，各 VLAN 有獨立 STP 狀態','Same physical link, independent STP state per VLAN'],
+    'result-ethernet-hop-boundary':['路由器終止原本的 L2 訊框','Router terminates the incoming L2 frame'],
+    'result-ethernet-same-port':['目的 MAC 位於原入埠，不送回該埠','Destination MAC is on ingress port; filter, do not send back'],
+    'result-mirror-original-independent':['原始訊框不等待鏡像副本','Original frame does not wait for the mirror copy'],
+    'result-ospf-dd-negotiation':['點對點鄰接開始；DD 序號協商節錄未顯示','P2P adjacency starts; DD negotiation omitted from sample'],
+    'result-ospf-lsr-pending':['本例尚有 LSA 需要同步','Example has outstanding LSA requests'],
+    'result-ospf-lsr-complete':['收到所需 LSA 後清除請求清單（模型）','Clear satisfied LSA request list (model)'],
+    'table-aci-proxy-demo':['Leaf 遠端快取（獨立情境）','Leaf remote cache (separate example)'],
+    'result-aci-proxy-leaf-miss':['獨立情境：Leaf 尚無遠端 MAC 快取','Separate example: remote MAC absent at leaf'],
+    'result-aci-proxy-send':['BD 為 Hardware Proxy 模式，送往 Spine Proxy TEP','BD in hardware proxy mode: send to spine proxy TEP'],
+    'result-aci-proxy-hit':['COOP 命中，改寫外層目的 TEP','COOP hit: rewrite outer destination TEP'],
+    'result-aci-proxy-miss':['另一未知 MAC 查無 COOP，Spine 丟棄','Another unknown MAC misses COOP; spine drops'],
+    'result-aci-ingress-route':['入口 Leaf 路由：內層 TTL 減一，目的 IP 不變','Ingress leaf routes: inner TTL decrements, destination IP stays'],
+    'result-aci-underlay-ttl':['Spine 只遞減外層 TTL，保留內層 TTL','Spine decrements outer TTL only; inner TTL preserved'],
     'result-aci-classified':['埠＋Access VLAN → EPG／BD／VRF','Port + access VLAN → EPG / BD / VRF'],
     'result-aci-ip-learn':['在 VRF 學到來源 IP','Learn source IP in the VRF'],
     'result-aci-coop-control':['控制面登錄；不是逐包查 COOP','Control-plane registration, not per-packet lookup'],
@@ -4112,6 +4581,23 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     'result-no-other-path':['沒有替代路徑','No alternative path'],'result-semantic-only':['邏輯資料，非密文解碼','Logical data; not decrypted'],'result-assumed-up':['本例假設 BFD 已 Up','BFD assumed up in this example'],
     'result-no-aar':['資料平面，不經 Controller；未啟用 AAR','Data plane bypasses Controller; no AAR'],'result-tloc-unchanged':['撤回前綴，TLOC 不變','Withdraw prefix; TLOC unchanged'],
     session:['工作階段','Session'],ipv6:['IPv6','IPv6'],spi:['SPI','SPI'],prepared:['待送出','Prepared'], 'branch-frame':['訊框','Frame'], 'path-cost':['候選路徑成本','Path costs'],
+    'table-mac-demo':['MAC 表（獨立情境）','MAC table (separate example)'],'table-fib-demo':['FIB（無預設路由示例）','FIB (no default route example)'],'table-failure-neighbor':['鄰居解析（獨立情境）','Neighbor resolution (separate example)'],'table-dual-demo':['DUAL（獨立情境）','DUAL (separate example)'],'table-tcp-tx':['傳送端未確認資料','Sender outstanding data'],
+    'result-mac-demo':['獨立教學情境，非封包擷取','Independent model, not captured traffic'],'result-mac-move':['同一 VLAN 的來源 MAC 改由新埠收到','Source MAC seen on a new port in the same VLAN'],'result-mac-hit-new-port':['查表使用新埠','Lookup now uses the new port'],'result-mac-demo-aging':['本例 300 秒無刷新，實際可設定','300 s without refresh in this example; configurable'],'result-mac-aged':['動態表項老化移除','Dynamic entry aged out'],
+    'result-icmp-error-eligible':['示例假設符合 ICMP 錯誤回送條件','Example assumes ICMP error response is eligible'],'result-arp-demo-timeout':['示例解析逾時；重試與等待時間依平台','Example resolution timeout; timing is platform-specific'],
+    'result-tcp-tx-planned':['已準備的傳送區間，隨後送出','Prepared send range, transmitted next'],'result-tcp-sack-received':['SACK 資訊不等於累積確認','SACK is not cumulative acknowledgment'],'result-tcp-still-outstanding':['此區間仍未確認','This range remains outstanding'],'result-tcp-cumulative':['累積 ACK 確認區間，釋放傳送緩衝','Cumulative ACK releases acknowledged send ranges'],
+    'table-http-resource-demo':['HTTP 資源示例','HTTP resource example'],'table-rtmp-message-demo':['RTMP 重組示例','RTMP reassembly example'],'table-nat-expiry-demo':['PAT 逾時示例','PAT timeout example'],'table-snoop-demo':['群組老化示例','Group aging example'],'table-smtp-queue':['郵件佇列','Mail queue'],'table-imap-demo':['UID 與序號示例','UID / sequence example'],'table-ssh-auth':['SSH 驗證（模型）','SSH authentication (model)'],'table-proxy-sockets':['Proxy TCP 連線','Proxy TCP connections'],'table-socks-target':['SOCKS 目標','SOCKS target'],'table-wg-allowed-demo':['AllowedIPs 示意','AllowedIPs example'],
+    'result-http-404':['資源不存在，回覆 404','Resource not found; return 404'],'result-rtmp-chunk':['示例：依 Chunk Stream ID 重組訊息','Example: reassemble message by chunk stream ID'],'result-udp-closed':['無對應 UDP socket；若符合條件可回 ICMP','No matching UDP socket; ICMP if eligible'],'result-nat-expiry':['示例閒置時間，依平台及狀態設定；映射不存在','Illustrative idle timeout; platform/state dependent; no mapping'],'result-doh-boundary':['端點解密後可見 DNS；網路觀察者看不到','Endpoint sees DNS after decryption; observer sees ciphertext'],'result-icmp-quote':['ICMP 錯誤引用原始封包，供來源辨識','ICMP error quotes invoking packet for source correlation'],'result-igmp-prune-model':['獨立示例：無回覆後移除埠；時間依設定','Separate example: remove port after no reply; configurable timing'],'result-smtp-envelope':['伺服器已接收本例郵件，與郵件內文分離','Server accepted example message, distinct from message body'],'result-smtp-queue':['下游已接收，移除本地佇列項目','Remove local queue entry after downstream acceptance'],'result-imap-uid':['同一 UIDVALIDITY 下 UID 不變，序號可變','Within the same UIDVALIDITY, UID stays stable; sequence changes'],'result-ssh-host':['主機身分驗證與使用者驗證不同；教學模型','Host authentication differs from user authentication; model'],'result-ssh-user':['使用者驗證成功模型','Modeled user authentication success'],'result-proxy-legs':['兩個獨立 TCP 連線','Two independent TCP connections'],'result-proxy-connect':['成功 CONNECT 後轉送原始位元組，不終止 TLS','After successful CONNECT, relay bytes without terminating TLS'],'result-socks-target':['從 CONNECT 目標建立上游 TCP','Build upstream TCP from CONNECT destination'],'result-reverse-legs':['前端 TLS 終止後建立新的後端請求','Terminate frontend TLS, create new backend request'],'result-wg-allowed':['外送內層目的地址依 AllowedIPs 選擇 Peer（獨立示例）','Outbound inner destination selects peer by AllowedIPs (separate example)'],
+    'table-ws-parser':['WebSocket 解析','WebSocket parser'],'table-ice-pairs':['ICE 候選配對','ICE candidate pairs'],'table-sip-binding':['SIP 註冊繫結（模型）','SIP registration binding (model)'],'table-sip-dialog':['SIP 對話（模型）','SIP dialog (model)'],'table-quic-stream-demo':['QUIC 獨立串流示例','QUIC stream isolation example'],'table-ppp-phases':['PPP 階段','PPP phases'],'table-wifi-keys':['金鑰與受控埠（模型）','Keys and controlled port (model)'],'table-radius-pending':['RADIUS 未完成請求','RADIUS outstanding requests'],'table-portal-policy':['訪客存取狀態','Guest access state'],'table-pop-abort-demo':['POP3 中斷示例','POP3 disconnect example'],
+    'result-ws-mask':['客戶端遮罩，伺服器不遮罩；非加密','Client masking, server unmasked; not encryption'],'result-ice-check':['連通性檢查進行中，尚未選定','Connectivity check in progress; not selected yet'],'result-sip-binding-model':['示例繫結，SIP 本文未編碼','Modeled binding; SIP body not encoded'],'result-sip-dialog-model':['示例對話狀態，非解碼 Call-ID','Modeled dialog state; not a decoded Call-ID'],'result-rtsp-transport':['RTSP 控制與 RTP/RTCP 媒體使用不同傳輸','Separate RTSP control and RTP/RTCP media transport'],'result-quic-stream-isolation':['串流 0 的缺口不阻擋串流 4 的有序資料','A gap on stream 0 does not block ordered data on stream 4'],'result-quic-retry-data':['重新傳送資料框架，而非重用封包編號','Retransmit stream data, not the packet number'],'result-ppp-phase':['完成前一階段再進入下一階段','Complete prior phase before entering next'],'result-wifi-key-model':['金鑰安裝與授權為教學模型，未驗證 MIC','Modeled key installation and authorization; MIC not verified'],'result-radius-correlation':['依 Identifier 關聯本次示例請求及回覆','Correlate request and reply in this example by Identifier'],'result-portal-policy':['本例訪客政策狀態，不是 TLS 攔截','Example guest policy state; not TLS interception'],'result-pop-abort':['非 QUIT 終止不進入 UPDATE，保留郵件','Disconnect without QUIT does not enter UPDATE; keep message'],
+    'table-bgp-fsm':['BGP 鄰居狀態','BGP neighbor FSM'],'table-tls-auth':['TLS 驗證步驟（模型）','TLS authentication (model)'],'table-smb-pending':['SMB 尚未完成的請求','SMB outstanding requests'],'table-ftp-sockets':['FTP 控制與資料連線','FTP control and data sockets'],'table-sdwan-auth':['SD-WAN 憑證驗證（模型）','SD-WAN certificate validation (model)'],
+    'result-bgp-tcp':['先建立 TCP，再交換 BGP OPEN','Establish TCP before BGP OPEN'],'result-bgp-open':['檢查 OPEN 參數','Check OPEN parameters'],'result-bgp-hold':['協商較小 Hold Time','Negotiate lower Hold Time'],'result-bgp-keepalive':['等待對端 KEEPALIVE','Await peer KEEPALIVE'],'result-bgp-established':['鄰居建立，允許 UPDATE','Neighbor established; UPDATE allowed'],
+    'result-dad-multicast':['DAD 使用未指定來源與 Solicited-node Multicast','DAD uses unspecified source and solicited-node multicast'],'result-dad-wait':['本例 1 秒、一次探測，無衝突回覆（示例）','Example: one probe, 1 s wait, no conflicting response'],'result-tls-auth-modeled':['驗證成功路徑為模型，未解密或驗證實際位元組','Modeled success, not decryption or verification of sample bytes'],'result-smb-pending':['送出前註冊 Message ID','Register Message ID before send'],'result-smb-correlated':['依 Message ID 找到原請求，處理完成後移除','Find original request by Message ID, remove on completion'],'result-ftp-control':['FTP 命令及回覆使用控制連線','FTP commands and replies use control connection'],'result-ftp-data':['獨立 TCP 連線搬送資料','Separate TCP connection carries file data'],'result-sdwan-auth-modeled':['憑證及簽章成功路徑為教學模型','Certificate/signature success is a teaching model'],
+    'table-lease-demo':['租約計時（獨立情境）','Lease clock (separate example)'],'table-omp-rib':['服務 VPN RIB','Service VPN RIB'],'table-omp-fib':['服務 VPN FIB','Service VPN FIB'],'table-bfd-demo':['BFD 狀態（獨立情境）','BFD state (separate example)'],'table-omp-path-demo':['OMP 候選路徑','OMP candidate paths'],'table-omp-fib-demo':['備援轉送 FIB','Fallback FIB'],'table-dnssec-demo':['信任鏈失敗示例','Trust-chain failure example'],'table-esp-window':['ESP 重播檢查','ESP replay check'],
+    'result-dhcp-t1':['T1 預設為租期 50%，向原伺服器續租','Default T1 = 50%; renew with original server'],'result-dhcp-t2':['T2 預設為租期 87.5%，廣播重新繫結','Default T2 = 87.5%; broadcast to rebind'],'result-dhcp-expiry':['租約到期，停止使用地址','Lease expired; stop using address'],
+    'result-tloc-example':['教學 TLOC 三元組：System IP、Color、Encapsulation','Teaching TLOC tuple: system IP, color, encapsulation'],'result-bfd-demo-timer':['本例模擬偵測逾時，時間不是固定值','Illustrative detection timeout, not a fixed default'],'result-bfd-demo-down':['BFD Down；此 TLOC 不再可用','BFD down; this TLOC is unusable'],'result-bfd-demo-fallback':['選擇剩餘可用路徑，不是 SLA 選路','Select remaining usable path; not SLA selection'],
+    'result-dnssec-bogus':['已知安全委派但驗證失敗；示例 CD=0','Known secure delegation, validation failed; example CD=0'],'result-esp-new':['尚未收到的有效序號，先驗證完整性','New sequence; verify integrity first'],'result-esp-commit':['驗證成功後更新重播狀態（教學模型）','Update replay state after authentication (model)'],'result-esp-duplicate':['相同 SA 已驗證收到此序號，拒絕重播','Sequence already authenticated on this SA; reject duplicate'],
+    'table-dns-cache-demo':['DNS 快取（獨立情境）','DNS cache (separate example)'],'result-dns-cache-reuse':['有效快取命中，不重新查詢上游','Valid cache hit; no upstream resolution'],'result-dns-cache-expiry':['TTL 到期，移除表項並重新解析','TTL expires; remove entry and resolve again'],
+    'result-dual-no-feasible':['最低成本候選不符合可行條件','Lowest-cost candidate fails feasibility condition'],'result-dual-query':['獨立模型：等待查詢回覆','Independent model: query/reply'],'result-dual-recomputed':['回覆完成後重新進入 Passive 並設定新 FD','After replies, return to Passive and set new FD'],
     'kind-path-compare':['比較候選路徑','Compare paths'], 'status-reserved*':['保留＊','Reserved*'],
     'status-buffered':['在緩衝區','Buffered'],'status-filled':['缺口已補齊','Gap filled'],'status-delivered':['已交付','Delivered'],
     trigger:['觸發','Trigger'],'pendingEntry':['待寫入表項','Pending entry'],'cache-slot':['待寫入快取','Cache slot'],'pending-send':['待送出','Ready to send'],
@@ -5305,18 +5791,23 @@ globalThis.ExplorerSimplified = {
     nat:['key','inside','outside','peer'],'nat-rule':['key','protocol','prefix','action'],mirror:['port','vlan','session','entryType'],
     snoop:['key','port','status'],'router-ports':['port','status'],neighbors:['peer','status','time'],lsdb:['key','entryType','status'],
     spf:['nextHop','cost1','cost2','cost'],'eigrp-topology':['peer','prefix','rd','cost'],dual:['prefix','status'],
-    'stp-bpdu':['port','rootId','cost','bridgeId'],'stp-port':['port','entryType','status'],'bgp-in':['prefix','asPath','nextHop'],
+    'stp-bpdu':['port','rootId','cost','bridgeId'],'stp-port':['port','entryType','status'],'stp-vlan20-port':['port','entryType','status'],'bgp-in':['prefix','asPath','nextHop'],
     'bgp-local':['prefix','asPath','nextHop'],'bgp-demo-in':['peer','LOCAL_PREF','asPath','nextHop'],'bgp-demo-local':['prefix','peer','nextHop'],tloc:['key','peer','protocol'],bfd:['key','status'],omp:['prefix','nextHop','status'],
+    'http-resource-demo':['key','status'],'rtmp-message-demo':['Chunk stream','Message bytes'],'nat-expiry-demo':['key','inside','outside','peer'],'snoop-demo':['key','port','status'],'smtp-queue':['Message','status'],'imap-demo':['UID','Sequence'],'ssh-auth':['key','status'],'proxy-sockets':['key','status'],'socks-target':['Command','Destination','status'],'wg-allowed-demo':['prefix','peer'],
+    'ws-parser':['key','status'],'ice-pairs':['Candidate pair','status','Nomination'],'sip-binding':['AOR','Contact URI','status'],'sip-dialog':['Dialog','status'],'quic-stream-demo':['Stream','status'],'ppp-phases':['key','status'],'wifi-keys':['key','status'],'radius-pending':['Identifier','status'],'portal-policy':['key','status'],'pop-abort-demo':['key','status'],
+    'bgp-fsm':['peer','status'],'tls-auth':['key','status'],'smb-pending':['Message ID','Command','status'],'ftp-sockets':['key','protocol','status'],'sdwan-auth':['key','status'],
+    'lease-demo':['ipv4','status','Elapsed h','Lease h'],'omp-rib':['prefix','nextHop','protocol'],'omp-fib':['prefix','nextHop','action'],'bfd-demo':['key','status'],'omp-path-demo':['key','prefix','Preference'],'omp-fib-demo':['prefix','nextHop','action'],'dnssec-demo':['key','status'],'esp-window':['spi','Highest authenticated','Received sequence'],
+    'mac-demo':['vlan','mac','entryType','port'],'mac-filter-demo':['vlan','mac','entryType','port'],'fib-demo':['prefix','entryType','port','nextHop'],'failure-neighbor':['ipv4','port','status'],'dual-demo':['prefix','status'],'tcp-tx':['key','status'],'dns-cache-demo':['key','ipv4','time'],
     'stage-state':['key','status'],'wire-context':['key','details'],'ipv6-address':['ipv6','status'],'ipv6-router':['ipv6','time','prefix'],
     'ipv6-neighbor':['ipv6','mac','status'],'ntp-sample':['key','time'],'dnssec-chain':['key','status'],sad:['spi','protocol','status'],
     'virtual-request':['key','details'],'tree-root':['Instance','Root','Bridge ID'],
     'aci-class':['VLAN','EPG','BD','VRF'],'aci-endpoint':['Endpoint','Scope','Location','State'],
     'aci-coop':['Endpoint','Scope','TEP','State'],'aci-underlay':['TEP','protocol','nextHop'],
-    'aci-policy':['EPG pair','Match','action']};
+    'aci-policy':['EPG pair','Match','action'],'aci-proxy-demo':['Endpoint','Scope','Location','State']};
   const label=(t,key)=>{const value=t('proc-'+key);return value===`proc-${key}`?key:value;};
   const tableName=(t,id)=>label(t,'table-'+id);
   const status=(t,v)=>label(t,'status-'+v).replace(/^status-/, '');
-  const values=(name,cells)=>name==='mac'?[cells[0].split('/')[0],...cells.slice(1)]:name==='bgp-demo-in'?[cells[0],...cells.slice(2)]:cells;
+  const values=(name,cells)=>['mac','mac-demo','mac-filter-demo'].includes(name)?[cells[0].split('/')[0],...cells.slice(1)]:name==='bgp-demo-in'?[cells[0],...cells.slice(2)]:cells;
   const cell=(v,t)=>esc(typeof v==='string'&&['forwarding','blocking','resolved','missing','received','out-of-order','bound','member','expired','pending','allocated','available*','offered*','reserved*','prelearned','down'].includes(v)?status(t,v):v);
   const row=(name,d,t,i,n)=>{
     const symbol=['selected','match'].includes(d.status)?icon('check'):d.status==='context'?'':icon('x');
@@ -5412,6 +5903,11 @@ globalThis.ExplorerSimplified = {
     const changes=relax.map(v=>`<code data-spf-relax="${esc(v.to)}">${esc(v.to)}: ${v.value-v.cost} + ${v.cost} = <b>${v.value}</b>${v.prior!=null?` &lt; ${v.prior}`:''}</code>`).join('');
     return `<div class="spf-beat" data-spf-settled="${esc(focus)}"><svg viewBox="0 0 300 155" aria-hidden="true">${rails}${parents}${deltas}${dots}</svg><ul aria-label="${esc(label(t,'kind-spf-expand'))}">${list}</ul>${changes?`<div class="spf-math" aria-label="${esc(label(t,'spf-relax'))}">${changes}</div>`:''}</div>`;
   }
+  function renderNtp(c){
+    const offset=c.mode==='offset', pairs=offset?[[1,0],[2,3]]:[[3,0],[2,1]], names=['T1','T2','T3','T4*'];
+    const fmt=n=>String(Number(n.toFixed(8)));
+    return `<div class="ntp-calc" dir="ltr" data-mode="${esc(c.mode)}"><div class="ntp-stamps">${c.stamps.map((n,i)=>`<div><strong>${names[i]}</strong><bdi>${fmt(n)} s</bdi></div>`).join('')}</div><div class="ntp-terms">${pairs.map(([a,b],i)=>`<div style="--term-index:${i}"><bdi>${names[a]} − ${names[b]}</bdi><span>${fmt(c.stamps[a])} − ${fmt(c.stamps[b])}</span><strong>${fmt(c.terms[i])} s</strong></div>`).join('')}</div><div class="ntp-answer"><bdi>${offset?'θ':'δ'} = ${offset?'(' : ''}${fmt(c.terms[0])} ${offset?'+':'−'} (${fmt(c.terms[1])})${offset?') / 2':''}</bdi><strong>${fmt(c.answer)} s</strong></div></div>`;
+  }
   function visual(e,shown,language){
     const {t,field,actor}=language, candidates=e.candidates??[];
     const key=e.key??e.fields?.[0]?.value??e.change?.key??'';
@@ -5433,8 +5929,8 @@ globalThis.ExplorerSimplified = {
     const traceFields=entryFields(e,shown), trace=traceFields.length?entryTrace(e,fields,t,traceFields):'';
     const regular=`${fields}${connector}${rewrite}${receiveRange(e.rangeBefore??e.range,t)}${transition}${timer}${branchView(e,t)}${query}`;
     const lookup=!trace&&e.table&&key&&['table-lookup','lookup-miss','best-match'].includes(e.kind)&&query;
-    const body=e.spfTree?renderSpfTree(e.spfTree,t):trace||(!lookup?regular:`<div class="process-lookup-trace" data-lookup-done="false">${regular}<svg class="process-lookup-ink" aria-hidden="true"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/>${signalToken(String(key),0)}</svg></div>`);
-    return `<div class="process-scene" data-scene="${esc(e.id)}" data-kind="${esc(e.kind)}" data-port-matrix="${e.table==='ports'&&candidates.length>0}" data-observed="${e.retainDrop!=null}"><div class="process-scene-title"><strong>${esc(actor(e.device))}</strong>${e.interface?`<code>${esc(e.interface)}</code>`:''}<span>${esc(label(t,'kind-'+e.kind))}</span>${sourceTime}${sampleRef(e,shown,t)}</div><div class="process-scene-body">${layout}${body}</div><div class="process-outcome">${action}${info}${outputs}</div></div>`;
+    const body=e.ntpCalc?renderNtp(e.ntpCalc):e.spfTree?renderSpfTree(e.spfTree,t):trace||(!lookup?regular:`<div class="process-lookup-trace" data-lookup-done="false">${regular}<svg class="process-lookup-ink" aria-hidden="true"><path class="process-entry-guide"/><path class="process-signal" pathLength="1"/>${signalToken(String(key),0)}</svg></div>`);
+    return `<div class="process-scene" data-scene="${esc(e.id)}" data-kind="${esc(e.kind)}" data-port-matrix="${e.table==='ports'&&candidates.length>0}" data-observed="${e.retainDrop!=null}"><div class="process-scene-title"><strong>${esc(actor(e.device))}</strong>${e.interface?`<code>${esc(e.interface)}</code>`:''}<span>${esc(label(t,'kind-'+e.kind))}</span>${sourceTime}${sampleRef(e,shown,t)}</div><div class="process-scene-body">${e.scenario?`<div class="process-scenario" dir="auto">${esc(e.scenario)} · ${esc(label(t,'scenario-model'))}</div>`:''}${layout}${body}</div><div class="process-outcome">${action}${info}${outputs}</div></div>`;
   }
   const operation=(t,v)=>label(t,'operation-'+v).replace(/^operation-/,'').toUpperCase();
   function trail(path,pulse){
@@ -5525,7 +6021,7 @@ globalThis.ExplorerSimplified = {
       '--hop-one':smooth(.14,pathCompare?.32:.48,p),'--hop-two':smooth(pathCompare?.35:.49,pathCompare?.53:.82,p)};
     for(const [name,value] of Object.entries(values))scene.style.setProperty(name,value.toFixed(3));
     if(!reduced){move(view.keyTrail,draw);for(const track of view.branchTrails)move(track,takeoff);view.entry?.moveToken(draw);}
-    if(view.lookup){const u=smooth(.22,.62,p);view.lookup.wrapper.style.setProperty('--lookup-travel',u.toFixed(3));view.lookup.wrapper.dataset.lookupDone=String(committed);if(!reduced)view.lookup.moveToken(u);}
+    if(view.lookup){const u=smooth(.22,.62,p);view.lookup.wrapper.style.setProperty('--lookup-travel',u.toFixed(3));view.lookup.wrapper.dataset.lookupDone=String(committed);view.lookup.wrapper.dataset.lookupMoving=String(!reduced&&u>.08&&u<.98);if(!reduced)view.lookup.moveToken(u);}
     view.peeled.forEach((layer,i)=>{const gone=committed&&(reduced||time>=COMMIT+.035*(i+1));if(layer.dataset.removed!==String(gone))layer.dataset.removed=String(gone);});
     const costsReady=cost>=.98;if(view.costsReady!==costsReady){view.costsReady=costsReady;for(const el of view.costs)el.setAttribute('aria-hidden',String(!costsReady));}
     if(view.phase!==phase){
@@ -6480,7 +6976,14 @@ globalThis.ExplorerSimplified = {
   }
   function choose(id,i=null,origin='nav'){
     const lesson=byId.get(id); if(!lesson)return;
-    if(lesson===st.lesson&&i===null&&origin==='nav') {st.opened=!st.opened;renderCatalog(true);return;}
+    if(lesson===st.lesson&&i===null&&origin==='nav') {
+      // On phones the catalog is a modal-like drawer. Selecting the current
+      // lesson must dismiss it just like selecting any other lesson; otherwise
+      // the drawer covers the lesson's playback controls.
+      if(narrow.matches&&st.catalog){st.opened=true;st.catalog=false;renderCatalog(true);applyMode();$('toggle-catalog').focus({preventScroll:true});}
+      else {st.opened=!st.opened;renderCatalog(true);}
+      return;
+    }
     pause();closeInspector(false);st.lesson=lesson;st.opened=true;st.scope=null;
     if(origin!=='nav'&&st.filter!=='all'&&st.filter!==lesson.category)st.filter='all';
     constructEvents();showEvent(-1,false,false);st.shown=-1;

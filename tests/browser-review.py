@@ -6,7 +6,16 @@ import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-URL = (Path(__file__).resolve().parents[1] / "index.html").as_uri()
+HTML = Path(__file__).resolve().parents[1] / "index.html"
+URL = HTML.as_uri()
+
+def open_app(page):
+    # Local sandbox browser may prohibit file: navigation; inline the identical
+    # single-file artifact in an isolated context, without fetching external URLs.
+    if os.environ.get("BROWSER_INLINE_HTML") == "1":
+        page.set_content(HTML.read_text(encoding="utf-8"), wait_until="domcontentloaded")
+    else:
+        page.goto(URL)
 
 def seek(page, n):
     page.locator("#process-seek").evaluate(
@@ -22,6 +31,8 @@ def choose(page, lesson):
         page.locator("#toggle-catalog").click()
     page.locator(f'#catalog [data-lesson="{lesson}"]').click()
     page.locator(f'#stage[data-active-lesson="{lesson}"]').wait_for()
+    if page.evaluate("matchMedia('(max-width: 760px)').matches"):
+        assert not page.locator("#sidebar").is_visible(), "Mobile drawer must dismiss after selecting a lesson"
     page.locator("#network").scroll_into_view_if_needed()
 
 def boundary(page, selector):
@@ -51,7 +62,7 @@ def page_for(browser, width, height, errors):
     page.set_default_timeout(6500)
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("http**/*", lambda route: route.abort())
-    page.goto(URL)
+    open_app(page)
     page.add_style_tag(content="#caption-detail, .decision-log {visibility:hidden !important}")
     return page
 
@@ -160,24 +171,36 @@ def full_replay(browser, errors):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("http**/*", lambda route: route.abort())
     page.clock.install()
-    page.goto(URL)
+    open_app(page)
     page.locator("#controls select").select_option("2")
     ids = page.locator("#catalog [data-lesson]").evaluate_all("(els)=>els.map(e=>e.dataset.lesson)")
     assert len(set(ids)) == 54
     for lesson in ids:
         choose(page, lesson)
-        page.locator("#controls [data-action=play]").click()
         total = int(page.locator("#process-seek").get_attribute("max"))
-        beats = set()
-        for _ in range(total * 3 + 5):
-            page.clock.fast_forward(5000)
-            beat, state = page.evaluate(
-                "()=>[+document.querySelector('#process-seek').value,document.querySelector('#controls [data-action=play]').title]"
-            )
-            beats.add(beat)
+        # Some wire beats last less than the 500 ms polling interval at 2x.
+        # Observe the actual DOM position at each update, not occasional samples.
+        page.evaluate("""() => {
+          window.replayObserver?.disconnect();
+          window.replayBeats = [];
+          const pos = document.querySelector('#process-position');
+          const record = () => {
+            const n = parseInt(pos.textContent,10);
+            if (Number.isInteger(n) && n > 0 && window.replayBeats.at(-1) !== n) window.replayBeats.push(n);
+          };
+          window.replayObserver = new MutationObserver(record);
+          window.replayObserver.observe(pos,{childList:true,characterData:true,subtree:true});
+          record();
+        }""")
+        page.locator("#controls [data-action=play]").click()
+        for _ in range(total * 40 + 20):
+            page.clock.run_for(500)
+            state = page.locator("#controls [data-action=play]").get_attribute("title")
             if state == "重播":
                 break
-        assert state == "重播" and len(beats) >= total - 1, (lesson, state, sorted(beats))
+        beats = page.evaluate("window.replayBeats")
+        assert state == "重播" and beats == list(range(1,total+1)), (lesson,state,total,beats)
+        print(f"continuous {lesson}: {total} beats, Replay",flush=True)
     assert not errors, errors
     print("54 full continuous replays reached the Replay state.")
     page.close()
