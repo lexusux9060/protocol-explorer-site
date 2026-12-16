@@ -2833,6 +2833,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('table-lookup',{table:'nat',key:`TCP / ${external} / ${remote}`,selected:hit[0],candidates:b.rowList('router','nat',hit[0]),result:'hit'});
       b.add('header-rewrite',{rewrites:b.compare(4,5,refs),action:'REVERSE NAPT',outputs:[5]});
     });
+    b.table('router','nat-expiry-demo',[[key,original,external,remote]]);
+    b.episode(after(5),'router',null,()=>{
+      const scenario='Expired PAT mapping*', table='nat-expiry-demo';
+      b.add('timer',{scenario,key:'Idle timeout (example)*',span:60,limit:60,unit:'s',result:'nat-expiry',duration:2000});
+      b.change(table,key,null,{scenario,result:'nat-expiry'});
+      b.hit(table,key,{scenario,result:'miss'});
+      b.add('action-select',{scenario,key:external,action:'NO REVERSE TRANSLATION*',result:'nat-expiry'});
+    });
   };
   lesson.erspan=b=>{
     const session=b.value(2,'ERSPAN Type II','Session ID'), vlan=b.value(2,'ERSPAN Type II','Version / VLAN').split(' / ')[1];
@@ -2889,6 +2897,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('timer',{fields,table:'snoop',key:group,span:.33,limit:1,unit:'s',result:'query-window'});
     });
     report(24,'STB');
+    b.table('switch','snoop-demo',[[key('STB'),'STB','member'],[key('Client'),'Client','member']]);
+    b.episode(after(24),'switch',null,()=>{
+      const scenario='Last member query expires*',table='snoop-demo';
+      b.add('timer',{scenario,table,key:'No Client report*',span:2,limit:2,unit:'s',result:'igmp-prune-model',duration:2000});
+      b.change(table,key('Client'),null,{scenario,result:'igmp-prune-model'});
+      const candidates=b.rowList('switch',table).map(x=>({...x,status:'selected'}));
+      b.add('packet-replicate',{scenario,table,key:group,ports:['STB'],candidates,action:'REPLICATE',result:'igmp-prune-model'});
+    });
   };
   lesson.ospf=(b,l)=>{
     const rid=b.value(1,'OSPFv2','Router ID'), own=b.value(0,'OSPFv2','Router ID');
@@ -3278,6 +3294,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       exchange(b,'wire-context',5,request,`${host}${path}`);
       state(b,p.table,'HTTP request','200 · text/html',{action:'RESPOND',outputs:[6]});
     });
+    b.table('web','http-resource-demo',[[path,'Available*']]);
+    b.episode(after(6),'web',null,()=>{
+      const scenario='Missing resource*', table='http-resource-demo';
+      b.hit(table,'/missing.html',{scenario,result:'miss'});
+      b.add('action-select',{scenario,action:'HTTP 404 NOT FOUND*',result:'http-404'});
+    });
     p.received(6,()=>{
       const refs=cols(HTTP,'Status line','Headers','Body');
       stack(b,'decapsulate',6,[ETH,IP,TCP,'HTTP','HTML'],['HTML'],refs,{action:'PARSE HTML'});
@@ -3350,7 +3372,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const p=endpoint(b,l);p.init('client',{'SIP registrar':'Unregistered','Dialog':'Idle'});p.init('peer',{'Dialog':'Early'});
     b.table('relay','sip-binding');
     b.episode(after(2),'relay',2,()=>{
-      b.change('sip-binding','UA A*',['UA A*',b.value(2,IP,'Source IP'),'Registered*'],{fields:b.fields(2,IP,['Source IP']),result:'sip-binding-model'});
+      b.change('sip-binding','UA A*',['UA A*','Contact URI (not encoded)*','Registered*'],{result:'sip-binding-model'});
     });
     p.result(3,'SIP registrar','Registered*',cols('UDP','Source port','Destination port'),{result:opaque});
     b.table('client','sip-dialog');
@@ -3390,6 +3412,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.result(5,'RTMP stream','Handshake complete*',tp,{result:opaque});
     p.result(8,'RTMP stream','Stream ID allocated*',tp,{result:opaque,outputs:[9]});
     p.result(10,'RTMP stream','Publishing*',tp,{result:opaque,outputs:[11]});
+    b.table('web','rtmp-message-demo',[['Chunk stream 6*','Message A · 0 / 256 B']]);
+    b.episode(after(13),'web',null,()=>{
+      const scenario='Chunk reassembly*', table='rtmp-message-demo';
+      b.change(table,'Chunk stream 6*',['Chunk stream 6*','Message A · 128 / 256 B'],{scenario,result:'rtmp-chunk'});
+      b.change(table,'Chunk stream 6*',['Chunk stream 6*','Message A · 256 / 256 B'],{scenario,result:'rtmp-chunk'});
+      b.add('action-select',{scenario,action:'DELIVER COMPLETE MESSAGE*',result:'rtmp-chunk'});
+      b.change(table,'Chunk stream 6*',null,{scenario,result:'rtmp-chunk'});
+    });
     p.received(13,()=>stack(b,'decapsulate',13,[IP,TCP,'RTMP','Video*'],['Video*'],tp,{result:opaque}));
     p.result(14,'RTMP stream','Deleted*',tp,{result:opaque});
   };
@@ -3420,6 +3450,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.received(7,()=>{
       ok(l.packets[6].lost,'UDP burst loss');
       b.add('action-select',{table:'wire-context',key:port,candidates:[candidate(`#${6+1}`,'No UDP retransmit','miss'),candidate(`#${7+1}`,'Independent datagram','selected')],result:'udp-no-retry'});
+    });
+    b.episode(after(7),'web',null,()=>{
+      const scenario='Closed UDP port*', absent=port==='65535'?'65534':'65535';
+      b.hit('wire-context',absent,{scenario,result:'miss'});
+      b.add('packet-drop',{scenario,key:absent,action:'DROP DATAGRAM*',result:'udp-closed'});
+      b.add('action-select',{scenario,action:'ICMP 3 / 3*',result:'icmp-error-eligible'});
     });
   };
   lessons.ipv6=(b,l)=>{
@@ -3455,6 +3491,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.received(0,()=>b.add('header-parse',{fields:b.fields(0,DNS,['Question','Transaction ID']),layers:[IP,'UDP',DNS],result:'visible-dns'}));
     p.received(8,()=>{
       stack(b,'decapsulate',8,[TCP,TLS,'HTTP + DNS*'],['HTTP + DNS*'],record,{result:opaque});
+      b.add('action-select',{branches:[{title:'Network observer',nodes:['IP','TCP','TLS ciphertext'],result:'selected',tone:'neutral'},{title:'DoH endpoint',nodes:['HTTP*','DNS query*'],result:'selected',tone:'data'}],result:'doh-boundary'});
       state(b,p.table,'DoH','DNS request → HTTP response*',{outputs:[9]});
     });
   };
@@ -3489,7 +3526,8 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const value=Number(f[0].value)-(n===4?1:0);
       ok(value===1,'TTL reaches 1 at reporting hop');
       b.add('field-extract',{fields:f,key:n===4?'2 → 1 (first hop omitted)':'TTL = 1',result:'ttl-at-hop'});
-      b.add('packet-drop',{rewrites:[{label:'TTL',values:[String(value),'0']}],action:'DROP',result:'ttl-expired',outputs:[ret]});
+      b.add('packet-drop',{rewrites:[{label:'TTL',values:[String(value),'0']}],action:'DROP',result:'ttl-expired'});
+      b.add('encapsulate',{key:'ICMP 11 / 0',layers:[IP,'ICMP Type 11 / Code 0','Quoted original IP header + data*'],retain:[IP,'ICMP Type 11 / Code 0'],action:'RETURN ERROR',result:'icmp-quote',outputs:[ret]});
     });
     b.table('web','wire-context');
     p.received(8,()=>{
@@ -3590,6 +3628,13 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     });
     p.result(25,'SMTP relay','STARTTLS requested*',cols(TCP,'Destination port'),{result:opaque,outputs:[26]});
     p.result(29,'SMTP relay','Protected relay · new EHLO*',record,{result:opaque,outputs:[30]});
+    b.table('web','smtp-queue');
+    b.episode(after(13),'web',13,()=>b.change('smtp-queue','Message A*',['Message A*','Accepted for queue*'],{result:'smtp-envelope'}));
+    b.episode(after(18),'web',18,()=>b.change('smtp-queue','Message A*',['Message A*','Next-hop MX resolved*'],{result:'smtp-queue'}));
+    b.episode(after(35),'web',35,()=>{
+      b.hit('smtp-queue','Message A*',{result:'smtp-queue'});
+      b.change('smtp-queue','Message A*',null,{result:'smtp-queue'});
+    });
   };
   lessons.pop3=(b,l)=>{
     const p=endpoint(b,l);p.init('web',{'POP3':'AUTHORIZATION','Message 1':'Present*'});
@@ -3613,6 +3658,13 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.result(10,'IMAP','Selected · INBOX*',record,{result:opaque});
     p.result(14,'IMAP','Selected · IDLE active*',record,{result:opaque});
     p.result(15,'Mailbox','3 EXISTS*',record,{result:opaque});
+    b.table('client','imap-demo',[['UID 101*','Sequence 1'],['UID 102*','Sequence 2'],['UID 103*','Sequence 3']]);
+    b.episode(after(17),'client',null,()=>{
+      const scenario='Sequence renumbering*',table='imap-demo';
+      b.change(table,'UID 101*',null,{scenario,result:'imap-uid'});
+      b.change(table,'UID 102*',['UID 102*','Sequence 1'],{scenario,result:'imap-uid'});
+      b.change(table,'UID 103*',['UID 103*','Sequence 2'],{scenario,result:'imap-uid'});
+    });
     p.result(17,'IMAP','Selected · IDLE ended*',record,{result:opaque});
   };
   lessons.ftp=(b,l)=>{
@@ -3659,7 +3711,13 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const p=endpoint(b,l);p.init('client',{'SSH transport':'Clear identification','SSH user':'Not authenticated','SSH channel':'Closed'});
     const t=cols(TCP,'Source port','Destination port');
     p.result(4,'SSH transport','Key exchange begins*',cols('SSH Identification','Identification line'));
+    b.table('client','ssh-auth',[['Server host key','Pending*'],['User key','Pending*']]);
+    b.episode(after(8),'client',8,()=>{
+      b.add('action-select',{action:'CHECK HOST KEY / KEX SIGNATURE*',result:'ssh-host'});
+      b.change('ssh-auth','Server host key',['Server host key','Trusted*'],{result:'ssh-host'});
+    });
     p.result(9,'SSH transport','Inbound keys switch on peer NEWKEYS*',t,{result:opaque});
+    b.episode(after(18),'client',18,()=>b.change('ssh-auth','User key',['User key','User authenticated*'],{result:'ssh-user'}));
     p.result(18,'SSH user','Authenticated*',t,{result:opaque});
     p.result(20,'SSH channel','Open*',t,{result:opaque});
   };
@@ -3667,7 +3725,11 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const p=endpoint(b,l);p.init('relay',{'HTTP proxy':'Idle','CONNECT':'Idle'});
     p.result(3,'HTTP proxy','Absolute URI → upstream socket*',cols(HTTP,'Request line','Headers'),{outputs:[4]});
     p.result(10,'CONNECT','Authority → new upstream socket*',cols(HTTP,'Request line','Headers'),{outputs:[11]});
-    p.result(13,'CONNECT','Tunnel ready*',cols(TCP,'Flags','Destination port'),{device:'relay',outputs:[14]});
+    p.result(13,'CONNECT','Upstream TCP established*',cols(TCP,'Flags','Destination port'),{device:'relay',outputs:[14]});
+    b.table('relay','proxy-sockets');
+    b.episode(after(2),'relay',2,()=>b.change('proxy-sockets','Client TCP',['Client TCP','Established'],{fields:b.fields(2,TCP,['Source port','Destination port']),result:'proxy-legs'}));
+    b.episode(after(13),'relay',13,()=>b.change('proxy-sockets','Upstream TCP',['Upstream TCP','Established'],{fields:b.fields(13,TCP,['Source port','Destination port']),result:'proxy-legs'}));
+    b.episode(after(14),'relay',14,()=>b.add('action-select',{branches:[{title:'Client TCP',nodes:['TLS bytes'],result:'selected',tone:'data'},{title:'Upstream TCP',nodes:['Same TLS bytes'],result:'selected',tone:'data'}],result:'proxy-connect',action:'BLIND RELAY*'}));
     p.received(15,()=>stack(b,'encapsulate',15,['Client TCP','Relay bytes','Upstream TCP'],['Upstream TCP'],record,{result:'relay-no-tls-termination',outputs:[16]}));
   };
   lessons.socks=(b,l)=>{
@@ -3675,6 +3737,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.result(3,'SOCKS5','Method selected*',cols('SOCKS5','Version','Command / method'),{outputs:[4]});
     p.result(5,'SOCKS5','Connect to requested destination*',cols('SOCKS5','Command / method','Destination'),{outputs:[6]});
     p.result(9,'SOCKS5','Byte relay ready',cols('SOCKS5','Command / method','Bound endpoint'),{outputs:[10]});
+    b.table('relay','socks-target');
+    b.episode(after(5),'relay',5,()=>{
+      const f=b.fields(5,'SOCKS5',['Destination']);
+      b.change('socks-target','CONNECT',['CONNECT',f[0].value,'Pending'],{fields:f,result:'socks-target'});
+    });
+    b.episode(after(8),'relay',8,()=>b.change('socks-target','CONNECT',['CONNECT',b.value(5,'SOCKS5','Destination'),'TCP established'],{result:'socks-target'}));
   };
   lessons.reverse=(b,l)=>{
     const p=endpoint(b,l);p.init('web',{'Frontend TLS':'Handshake','Upstream HTTP':'No selected upstream'});
@@ -3682,6 +3750,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     p.received(6,()=>{
       stack(b,'decapsulate',6,[TCP,TLS,'HTTP request*'],['HTTP request*'],record,{result:opaque});
       state(b,p.table,'Upstream HTTP','New connection to backend*',{outputs:[7]});
+      b.add('action-select',{branches:[{title:'Frontend',nodes:['TLS terminates here'],result:'selected',tone:'neutral'},{title:'Backend',nodes:['New HTTP request'],result:'selected',tone:'data'}],result:'reverse-legs'});
     });
     p.received(11,()=>stack(b,'encapsulate',11,[TCP,TLS,'HTTP response*'],[TCP,TLS],cols(HTTP,'Status line','Headers'),{action:'PROTECT RESPONSE*',outputs:[12]}));
   };
@@ -3695,6 +3764,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.change(t,a,[a,'Inbound receive index*'],{fields:f,key:a});
     });
     b.episode(after(1),'relay',1,()=>b.change(t,z,[z,'Inbound receive index*'],{result:opaque}));
+    b.table('client','wg-allowed-demo',[['203.0.113.0/24','Peer gateway*'],['0.0.0.0/0','Other peer*']]);
+    b.episode(before(2),'client',null,()=>{
+      const scenario='Cryptokey routing*', address='203.0.113.10',table='wg-allowed-demo',rows=Object.values(b.current(table));
+      const chosen=root.ExplorerProcessing.ipv4Lookup(address,rows);
+      b.add('best-match',{scenario,table,key:address,candidates:chosen.candidates,selected:chosen.selected[0],result:'wg-allowed'});
+    });
     p.received(2,()=>{
       exchange(b,t,2,cols(WG,'Receiver index','Counter'),z);
       stack(b,'decapsulate',2,[IP,'UDP',WG,'Inner IP*'],['Inner IP*'],cols(WG,'Receiver index','Counter'),{result:opaque,outputs:[3]});
@@ -3734,6 +3809,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
   lessons.modbus=(b,l)=>{
     const p=endpoint(b,l), t='virtual-request', M='Modbus/TCP';
     b.table('lan',t,[['FC 03','Virtual holding registers*']]);
+    for(const [n,response] of [[5,6],[7,8]])p.received(n,()=>{
+      const f=b.fields(n,M,['Transaction ID','Unit ID','Function']);
+      ok(f[0].value===b.value(response,M,'Transaction ID'),'Modbus write response correlation');
+      b.add('field-extract',{fields:f,key:f[0].value,result:'pdu-omitted'});
+      b.add('action-select',{key:f[2].value,action:'VIRTUAL EXAMPLE ONLY',result:'pdu-omitted',outputs:[response]});
+    });
     for(const [n,response] of [[3,4],[9,10]])p.received(n,()=>{
       const f=b.fields(n,M,['Transaction ID','Unit ID','Function']);
       const rsp=b.value(response,M,'Transaction ID');ok(f[0].value===rsp,'virtual transaction id');
@@ -4419,6 +4500,8 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     'result-mac-demo':['獨立教學情境，非封包擷取','Independent model, not captured traffic'],'result-mac-move':['同一 VLAN 的來源 MAC 改由新埠收到','Source MAC seen on a new port in the same VLAN'],'result-mac-hit-new-port':['查表使用新埠','Lookup now uses the new port'],'result-mac-demo-aging':['本例 300 秒無刷新，實際可設定','300 s without refresh in this example; configurable'],'result-mac-aged':['動態表項老化移除','Dynamic entry aged out'],
     'result-icmp-error-eligible':['示例假設符合 ICMP 錯誤回送條件','Example assumes ICMP error response is eligible'],'result-arp-demo-timeout':['示例解析逾時；重試與等待時間依平台','Example resolution timeout; timing is platform-specific'],
     'result-tcp-tx-planned':['已準備的傳送區間，隨後送出','Prepared send range, transmitted next'],'result-tcp-sack-received':['SACK 資訊不等於累積確認','SACK is not cumulative acknowledgment'],'result-tcp-still-outstanding':['此區間仍未確認','This range remains outstanding'],'result-tcp-cumulative':['累積 ACK 確認區間，釋放傳送緩衝','Cumulative ACK releases acknowledged send ranges'],
+    'table-http-resource-demo':['HTTP 資源示例','HTTP resource example'],'table-rtmp-message-demo':['RTMP 重組示例','RTMP reassembly example'],'table-nat-expiry-demo':['PAT 逾時示例','PAT timeout example'],'table-snoop-demo':['群組老化示例','Group aging example'],'table-smtp-queue':['郵件佇列','Mail queue'],'table-imap-demo':['UID 與序號示例','UID / sequence example'],'table-ssh-auth':['SSH 驗證（模型）','SSH authentication (model)'],'table-proxy-sockets':['Proxy TCP 連線','Proxy TCP connections'],'table-socks-target':['SOCKS 目標','SOCKS target'],'table-wg-allowed-demo':['AllowedIPs 示意','AllowedIPs example'],
+    'result-http-404':['資源不存在，回覆 404','Resource not found; return 404'],'result-rtmp-chunk':['示例：依 Chunk Stream ID 重組訊息','Example: reassemble message by chunk stream ID'],'result-udp-closed':['無對應 UDP socket；若符合條件可回 ICMP','No matching UDP socket; ICMP if eligible'],'result-nat-expiry':['示例閒置時間，依平台及狀態設定；映射不存在','Illustrative idle timeout; platform/state dependent; no mapping'],'result-doh-boundary':['端點解密後可見 DNS；網路觀察者看不到','Endpoint sees DNS after decryption; observer sees ciphertext'],'result-icmp-quote':['ICMP 錯誤引用原始封包，供來源辨識','ICMP error quotes invoking packet for source correlation'],'result-igmp-prune-model':['獨立示例：無回覆後移除埠；時間依設定','Separate example: remove port after no reply; configurable timing'],'result-smtp-envelope':['伺服器已接收本例郵件，與郵件內文分離','Server accepted example message, distinct from message body'],'result-smtp-queue':['下游已接收，移除本地佇列項目','Remove local queue entry after downstream acceptance'],'result-imap-uid':['同一 UIDVALIDITY 下 UID 不變，序號可變','Within the same UIDVALIDITY, UID stays stable; sequence changes'],'result-ssh-host':['主機身分驗證與使用者驗證不同；教學模型','Host authentication differs from user authentication; model'],'result-ssh-user':['使用者驗證成功模型','Modeled user authentication success'],'result-proxy-legs':['兩個獨立 TCP 連線','Two independent TCP connections'],'result-proxy-connect':['成功 CONNECT 後轉送原始位元組，不終止 TLS','After successful CONNECT, relay bytes without terminating TLS'],'result-socks-target':['從 CONNECT 目標建立上游 TCP','Build upstream TCP from CONNECT destination'],'result-reverse-legs':['前端 TLS 終止後建立新的後端請求','Terminate frontend TLS, create new backend request'],'result-wg-allowed':['外送內層目的地址依 AllowedIPs 選擇 Peer（獨立示例）','Outbound inner destination selects peer by AllowedIPs (separate example)'],
     'table-ws-parser':['WebSocket 解析','WebSocket parser'],'table-ice-pairs':['ICE 候選配對','ICE candidate pairs'],'table-sip-binding':['SIP 註冊繫結（模型）','SIP registration binding (model)'],'table-sip-dialog':['SIP 對話（模型）','SIP dialog (model)'],'table-quic-stream-demo':['QUIC 獨立串流示例','QUIC stream isolation example'],'table-ppp-phases':['PPP 階段','PPP phases'],'table-wifi-keys':['金鑰與受控埠（模型）','Keys and controlled port (model)'],'table-radius-pending':['RADIUS 未完成請求','RADIUS outstanding requests'],'table-portal-policy':['訪客存取狀態','Guest access state'],'table-pop-abort-demo':['POP3 中斷示例','POP3 disconnect example'],
     'result-ws-mask':['客戶端遮罩，伺服器不遮罩；非加密','Client masking, server unmasked; not encryption'],'result-ice-check':['連通性檢查進行中，尚未選定','Connectivity check in progress; not selected yet'],'result-sip-binding-model':['示例繫結，SIP 本文未編碼','Modeled binding; SIP body not encoded'],'result-sip-dialog-model':['示例對話狀態，非解碼 Call-ID','Modeled dialog state; not a decoded Call-ID'],'result-rtsp-transport':['RTSP 控制與 RTP/RTCP 媒體使用不同傳輸','Separate RTSP control and RTP/RTCP media transport'],'result-quic-stream-isolation':['串流 0 的缺口不阻擋串流 4 的有序資料','A gap on stream 0 does not block ordered data on stream 4'],'result-quic-retry-data':['重新傳送資料框架，而非重用封包編號','Retransmit stream data, not the packet number'],'result-ppp-phase':['完成前一階段再進入下一階段','Complete prior phase before entering next'],'result-wifi-key-model':['金鑰安裝與授權為教學模型，未驗證 MIC','Modeled key installation and authorization; MIC not verified'],'result-radius-correlation':['依 Identifier 關聯本次示例請求及回覆','Correlate request and reply in this example by Identifier'],'result-portal-policy':['本例訪客政策狀態，不是 TLS 攔截','Example guest policy state; not TLS interception'],'result-pop-abort':['非 QUIT 終止不進入 UPDATE，保留郵件','Disconnect without QUIT does not enter UPDATE; keep message'],
     'table-bgp-fsm':['BGP 鄰居狀態','BGP neighbor FSM'],'table-tls-auth':['TLS 驗證步驟（模型）','TLS authentication (model)'],'table-smb-pending':['SMB 尚未完成的請求','SMB outstanding requests'],'table-ftp-sockets':['FTP 控制與資料連線','FTP control and data sockets'],'table-sdwan-auth':['SD-WAN 憑證驗證（模型）','SD-WAN certificate validation (model)'],
@@ -5625,7 +5708,8 @@ globalThis.ExplorerSimplified = {
     spf:['nextHop','cost1','cost2','cost'],'eigrp-topology':['peer','prefix','rd','cost'],dual:['prefix','status'],
     'stp-bpdu':['port','rootId','cost','bridgeId'],'stp-port':['port','entryType','status'],'bgp-in':['prefix','asPath','nextHop'],
     'bgp-local':['prefix','asPath','nextHop'],'bgp-demo-in':['peer','LOCAL_PREF','asPath','nextHop'],'bgp-demo-local':['prefix','peer','nextHop'],tloc:['key','peer','protocol'],bfd:['key','status'],omp:['prefix','nextHop','status'],
-    'ws-parser':['key','status'],'ice-pairs':['Candidate pair','status','Nomination'],'sip-binding':['AOR','Contact IP','status'],'sip-dialog':['Dialog','status'],'quic-stream-demo':['Stream','status'],'ppp-phases':['key','status'],'wifi-keys':['key','status'],'radius-pending':['Identifier','status'],'portal-policy':['key','status'],'pop-abort-demo':['key','status'],
+    'http-resource-demo':['key','status'],'rtmp-message-demo':['Chunk stream','Message bytes'],'nat-expiry-demo':['key','inside','outside','peer'],'snoop-demo':['key','port','status'],'smtp-queue':['Message','status'],'imap-demo':['UID','Sequence'],'ssh-auth':['key','status'],'proxy-sockets':['key','status'],'socks-target':['Command','Destination','status'],'wg-allowed-demo':['prefix','peer'],
+    'ws-parser':['key','status'],'ice-pairs':['Candidate pair','status','Nomination'],'sip-binding':['AOR','Contact URI','status'],'sip-dialog':['Dialog','status'],'quic-stream-demo':['Stream','status'],'ppp-phases':['key','status'],'wifi-keys':['key','status'],'radius-pending':['Identifier','status'],'portal-policy':['key','status'],'pop-abort-demo':['key','status'],
     'bgp-fsm':['peer','status'],'tls-auth':['key','status'],'smb-pending':['Message ID','Command','status'],'ftp-sockets':['key','protocol','status'],'sdwan-auth':['key','status'],
     'lease-demo':['ipv4','status','Elapsed h','Lease h'],'omp-rib':['prefix','nextHop','protocol'],'omp-fib':['prefix','nextHop','action'],'bfd-demo':['key','status'],'omp-path-demo':['key','prefix','Preference'],'omp-fib-demo':['prefix','nextHop','action'],'dnssec-demo':['key','status'],'esp-window':['spi','Highest authenticated','Received sequence'],
     'mac-demo':['vlan','mac','entryType','port'],'fib-demo':['prefix','entryType','port','nextHop'],'failure-neighbor':['ipv4','port','status'],'dual-demo':['prefix','status'],'tcp-tx':['key','status'],'dns-cache-demo':['key','ipv4','time'],
