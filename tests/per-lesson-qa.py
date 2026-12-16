@@ -66,7 +66,7 @@ def main():
                         # Sample a pre-commit frame and a post-commit frame using the actual UI play button.
                         button=page.locator("#controls [data-action=play]")
                         button.evaluate("(b)=>b.click()")
-                        page.clock.fast_forward(round(beat["duration"]*.25))
+                        page.clock.run_for(round(beat["duration"]*.25))
                         assert scene.get_attribute("data-committed")=="false",(lesson,beat,"early commit")
                         capture=beat==preferred or bool(beat["scenario"]) or beat["kind"]=="path-compare"
                         if capture:
@@ -75,7 +75,7 @@ def main():
                             page.locator("#network").screenshot(path=path,animations="disabled")
                             entry["shots"].append(path.name)
                             button.evaluate("(b)=>b.click()")
-                        page.clock.fast_forward(round(beat["duration"]*.48))
+                        page.clock.run_for(round(beat["duration"]*.48))
                         assert scene.get_attribute("data-scene")==beat["id"],(lesson,beat,"unexpected event")
                         assert scene.get_attribute("data-committed")=="true",(lesson,beat,"late commit")
                         button.evaluate("(b)=>b.click()")
