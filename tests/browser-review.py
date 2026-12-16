@@ -180,8 +180,8 @@ def full_replay(browser, errors):
         page.locator("#controls [data-action=play]").click()
         total = int(page.locator("#process-seek").get_attribute("max"))
         beats = set()
-        for _ in range(total * 3 + 5):
-            page.clock.fast_forward(5000)
+        for _ in range(total * 40 + 20):
+            page.clock.run_for(500)
             beat, state = page.evaluate(
                 "()=>[+document.querySelector('#process-seek').value,document.querySelector('#controls [data-action=play]').title]"
             )
