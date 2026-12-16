@@ -436,6 +436,8 @@ h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.025em;line-height:1.2
 .process-query td:not(.process-status){font-family:var(--mono);font-variant-numeric:tabular-nums}
 .process-match-badge{display:inline-flex;align-items:center;gap:4px;font-weight:720}
 .process-match-badge svg{width:12px;height:12px;flex:none}
+:is([data-process-table=aci-coop],[data-process-table=mac-filter-demo],[data-process-table=stp-vlan20-port]) table{white-space:normal}
+:is([data-process-table=aci-coop],[data-process-table=mac-filter-demo],[data-process-table=stp-vlan20-port]) :is(th,td){padding-inline:3px;overflow-wrap:anywhere}
 .process-deck tr[data-match]:not([data-match=context]){--row-scan:clamp(0,(var(--scan) - var(--row-lag))*2,1);background:color-mix(in srgb,var(--proc-weak) calc(32% * var(--row-scan)),var(--paper))}
 .process-deck tr[data-match]:not([data-match=context]) .process-match-badge{opacity:var(--row-scan)}
 .process-deck tr:is([data-match=miss],[data-match=ingress],[data-match=stp],[data-match=vlan],[data-match=unselected]) .process-match-badge{color:var(--proc-miss)}
@@ -2600,14 +2602,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('header-rewrite',{fields,rewrites:b.compare(10,11,[[ETH,'Source MAC'],[ETH,'Destination MAC'],[IP,'Source IP'],[IP,'Destination IP'],[IP,'TTL']]),result:'new-link',outputs:[11]});
     });
     // Same-port filtering is a separate logical case; do not fabricate capture bytes.
-    const {switch:sw,ports}=root.ExplorerBridges[l.id];
+    const {switch:sw,ports}=root.ExplorerBridges[l.id], target='02:00:00:00:00:99';
+    b.table(sw,'mac-filter-demo',[[`10/${target}`,target,'Dynamic','p1']]);
     b.episode(after(11),sw,null,()=>{
-      const scenario='Same-port MAC filter*', source=b.value(0,ETH,'Source MAC'), target='02:00:00:00:00:99';
-      const entries={[`10/${target}`]:[`10/${target}`,target,'Dynamic','p1']};
-      const d=switchDecision({ports,peer:'client',source,target,entries});
+      const scenario='Same-port MAC filter*', source=b.value(0,ETH,'Source MAC');
+      const d=switchDecision({ports,peer:'client',source,target,entries:b.current('mac-filter-demo')});
       ensure(d.action==='FILTER'&&!d.egress.length,'same-port filter');
-      b.add('table-lookup',{scenario,key:d.targetKey,candidates:[row(d.targetKey,entries[d.targetKey],'selected')],result:'ethernet-same-port'});
-      b.add('action-select',{scenario,key:'p1 → p1',action:'FILTER',result:'ethernet-same-port',candidates:d.candidates,ports:d.egress});
+      b.hit('mac-filter-demo',d.targetKey,{scenario,result:'ethernet-same-port'});
+      b.add('action-select',{scenario,table:'ports',key:'p1 → p1',action:'FILTER',result:'ethernet-same-port',candidates:d.candidates,ports:d.egress});
     });
   };
   lesson['l3-forwarding']=(b,l)=>{
@@ -3175,6 +3177,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     const state=(port,role,value,details={})=>b.change(table,port,[port,role,value],{kind:'state-transition',...details});
     for(const d of ['sw1','sw2','sw3'])b.table(d,table);
     b.table('sw3','stp-bpdu');b.table('sw3','tree-root');
+    if(perVlan)b.table('sw3','stp-vlan20-port');
     const check=(i)=>b.fields(i,name,['Root ID','Bridge ID','Root path cost']);
     for(const p of l.packets.filter(p=>p.step===0))b.episode(after(p.index),'sw3',p.index,()=>{
       const vlan=p.sample.tree.vlan, k=vlan?'VLAN '+vlan:'CST', fields=check(p.index);
@@ -3205,10 +3208,11 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       state('to SW2',rapid?'Alternate':'Non-designated',rapid?'Discarding':'Blocking',{result:'tree-bpdu-only'});
       stpGate(b,table,'to SW2');stpGate(b,table,'to SW1');
       if(perVlan){
-        const scenario='Separate VLAN 20 tree*';
+        const scenario='VLAN 20 tree* (diagram: VLAN 10)', demoTable='stp-vlan20-port';
         // SW2 is the VLAN 20 root, and SW3 has a direct equal-speed link to it.
-        b.change(table,'VLAN 20 / to SW2',['VLAN 20 / to SW2','Root','Forwarding'],{scenario,result:'tree-per-vlan'});
-        stpGate(b,table,'VLAN 20 / to SW2',scenario);
+        // Keep the separate modeled instance out of the illustrated VLAN 10 port state.
+        b.change(demoTable,'VLAN 20 / to SW2',['VLAN 20 / to SW2','Root','Forwarding'],{scenario,result:'tree-per-vlan'});
+        stpGate(b,demoTable,'VLAN 20 / to SW2',scenario);
       }
     });
     b.episode(read(3),'sw3',null,()=>state('to SW1','—','Down',{result:'link-down'}));
@@ -4473,6 +4477,8 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     'table-aci-class':['入口分類','Ingress classification'],
     'table-aci-endpoint':['ACI Endpoint Table','ACI endpoint table'],
     'table-aci-coop':['Spine COOP 登錄','Spine COOP repository'],
+    'table-mac-filter-demo':['MAC 表（同埠過濾示例）','MAC table (same-port filter example)'],
+    'table-stp-vlan20-port':['VLAN 20 介面狀態（獨立情境）','VLAN 20 port state (separate example)'],
     'table-aci-underlay':['Fabric Underlay','Fabric underlay'],
     'table-aci-policy':['EPG 政策／Contract','EPG policy / contract'],
     'result-tree-root':['此 Instance 的根橋','Root of this instance'],
@@ -5785,13 +5791,13 @@ globalThis.ExplorerSimplified = {
     nat:['key','inside','outside','peer'],'nat-rule':['key','protocol','prefix','action'],mirror:['port','vlan','session','entryType'],
     snoop:['key','port','status'],'router-ports':['port','status'],neighbors:['peer','status','time'],lsdb:['key','entryType','status'],
     spf:['nextHop','cost1','cost2','cost'],'eigrp-topology':['peer','prefix','rd','cost'],dual:['prefix','status'],
-    'stp-bpdu':['port','rootId','cost','bridgeId'],'stp-port':['port','entryType','status'],'bgp-in':['prefix','asPath','nextHop'],
+    'stp-bpdu':['port','rootId','cost','bridgeId'],'stp-port':['port','entryType','status'],'stp-vlan20-port':['port','entryType','status'],'bgp-in':['prefix','asPath','nextHop'],
     'bgp-local':['prefix','asPath','nextHop'],'bgp-demo-in':['peer','LOCAL_PREF','asPath','nextHop'],'bgp-demo-local':['prefix','peer','nextHop'],tloc:['key','peer','protocol'],bfd:['key','status'],omp:['prefix','nextHop','status'],
     'http-resource-demo':['key','status'],'rtmp-message-demo':['Chunk stream','Message bytes'],'nat-expiry-demo':['key','inside','outside','peer'],'snoop-demo':['key','port','status'],'smtp-queue':['Message','status'],'imap-demo':['UID','Sequence'],'ssh-auth':['key','status'],'proxy-sockets':['key','status'],'socks-target':['Command','Destination','status'],'wg-allowed-demo':['prefix','peer'],
     'ws-parser':['key','status'],'ice-pairs':['Candidate pair','status','Nomination'],'sip-binding':['AOR','Contact URI','status'],'sip-dialog':['Dialog','status'],'quic-stream-demo':['Stream','status'],'ppp-phases':['key','status'],'wifi-keys':['key','status'],'radius-pending':['Identifier','status'],'portal-policy':['key','status'],'pop-abort-demo':['key','status'],
     'bgp-fsm':['peer','status'],'tls-auth':['key','status'],'smb-pending':['Message ID','Command','status'],'ftp-sockets':['key','protocol','status'],'sdwan-auth':['key','status'],
     'lease-demo':['ipv4','status','Elapsed h','Lease h'],'omp-rib':['prefix','nextHop','protocol'],'omp-fib':['prefix','nextHop','action'],'bfd-demo':['key','status'],'omp-path-demo':['key','prefix','Preference'],'omp-fib-demo':['prefix','nextHop','action'],'dnssec-demo':['key','status'],'esp-window':['spi','Highest authenticated','Received sequence'],
-    'mac-demo':['vlan','mac','entryType','port'],'fib-demo':['prefix','entryType','port','nextHop'],'failure-neighbor':['ipv4','port','status'],'dual-demo':['prefix','status'],'tcp-tx':['key','status'],'dns-cache-demo':['key','ipv4','time'],
+    'mac-demo':['vlan','mac','entryType','port'],'mac-filter-demo':['vlan','mac','entryType','port'],'fib-demo':['prefix','entryType','port','nextHop'],'failure-neighbor':['ipv4','port','status'],'dual-demo':['prefix','status'],'tcp-tx':['key','status'],'dns-cache-demo':['key','ipv4','time'],
     'stage-state':['key','status'],'wire-context':['key','details'],'ipv6-address':['ipv6','status'],'ipv6-router':['ipv6','time','prefix'],
     'ipv6-neighbor':['ipv6','mac','status'],'ntp-sample':['key','time'],'dnssec-chain':['key','status'],sad:['spi','protocol','status'],
     'virtual-request':['key','details'],'tree-root':['Instance','Root','Bridge ID'],
@@ -5801,7 +5807,7 @@ globalThis.ExplorerSimplified = {
   const label=(t,key)=>{const value=t('proc-'+key);return value===`proc-${key}`?key:value;};
   const tableName=(t,id)=>label(t,'table-'+id);
   const status=(t,v)=>label(t,'status-'+v).replace(/^status-/, '');
-  const values=(name,cells)=>['mac','mac-demo'].includes(name)?[cells[0].split('/')[0],...cells.slice(1)]:name==='bgp-demo-in'?[cells[0],...cells.slice(2)]:cells;
+  const values=(name,cells)=>['mac','mac-demo','mac-filter-demo'].includes(name)?[cells[0].split('/')[0],...cells.slice(1)]:name==='bgp-demo-in'?[cells[0],...cells.slice(2)]:cells;
   const cell=(v,t)=>esc(typeof v==='string'&&['forwarding','blocking','resolved','missing','received','out-of-order','bound','member','expired','pending','allocated','available*','offered*','reserved*','prelearned','down'].includes(v)?status(t,v):v);
   const row=(name,d,t,i,n)=>{
     const symbol=['selected','match'].includes(d.status)?icon('check'):d.status==='context'?'':icon('x');

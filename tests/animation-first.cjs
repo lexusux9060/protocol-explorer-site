@@ -237,6 +237,15 @@ for (const lesson of core.lessons) {
     assert.equal(ttl[0]-ttl[1],1);
     const filter=es.find(e=>e.scenario==='Same-port MAC filter*'&&e.kind==='action-select');
     assert.equal(filter.action,'FILTER');same(filter.ports,[]);assert.equal(filter.packet,null);
+    const lookup=es.find(e=>e.scenario===filter.scenario&&e.kind==='table-lookup');
+    assert.equal(lookup.table,'mac-filter-demo');
+    assert.equal(lookup.candidates[0].cells[3],'p1');
+    assert.equal(lookup.selected,'10/02:00:00:00:00:99');
+    assert(view.renderScene(lookup,11,locale).includes('data-row="10/02:00:00:00:00:99"'));
+    assert.equal(filter.table,'ports');
+    assert(filter.candidates.some(c=>c.id==='p1'&&c.status==='ingress'));
+    assert(view.renderScene(filter,11,locale).includes('data-match="ingress"'));
+    assert(!Object.hasOwn(model.snapshotAt(plan,'deep',Infinity).switch.mac,lookup.selected),'model-only MAC must not appear in original CAM');
     assert(es.some(e=>e.table==='mac'&&e.kind==='table-refresh'));
   }
   if (lesson.id === 'erspan') {
@@ -255,7 +264,20 @@ for (const lesson of core.lessons) {
       assert.equal(learn.candidates[1].status,'match');
       assert.equal(learn.candidates[2].status,'miss');
     }
-    if (lesson.id.includes('pvst')) assert(gating.some(e=>e.key==='VLAN 20 / to SW2'&&e.action==='FORWARD DATA'));
+    if (lesson.id.includes('pvst')) {
+      const vlan20=gating.find(e=>e.key==='VLAN 20 / to SW2'&&e.action==='FORWARD DATA');
+      assert(vlan20);
+      assert.equal(vlan20.table,'stp-vlan20-port');
+      assert(vlan20.scenario.includes('diagram: VLAN 10'));
+      const separate=es.find(e=>e.result==='tree-per-vlan');
+      assert.equal(separate.table,'stp-vlan20-port');
+      same(separate.change.after,['VLAN 20 / to SW2','Root','Forwarding']);
+      const frame=plan.deep.find(f=>f.processing===separate);
+      const committed=model.snapshotAt(plan,'deep',frame.start+frame.duration*.9).sw3;
+      assert.equal(committed['stp-vlan20-port']['VLAN 20 / to SW2'][2],'Forwarding');
+      assert.equal(committed['stp-port']['to SW2'][2],lesson.id==='stp-rapid-pvst'?'Discarding':'Blocking');
+      assert(!Object.hasOwn(committed['stp-port'],'VLAN 20 / to SW2'));
+    }
   }
   if (lesson.id === 'aci-l2') {
     const cases=es.filter(e=>e.scenario==='L2 hardware proxy*');
