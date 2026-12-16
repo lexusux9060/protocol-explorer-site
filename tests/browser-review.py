@@ -177,18 +177,30 @@ def full_replay(browser, errors):
     assert len(set(ids)) == 54
     for lesson in ids:
         choose(page, lesson)
-        page.locator("#controls [data-action=play]").click()
         total = int(page.locator("#process-seek").get_attribute("max"))
-        beats = set()
+        # Some wire beats last less than the 500 ms polling interval at 2x.
+        # Observe the actual DOM position at each update, not occasional samples.
+        page.evaluate("""() => {
+          window.replayObserver?.disconnect();
+          window.replayBeats = [];
+          const pos = document.querySelector('#process-position');
+          const record = () => {
+            const n = parseInt(pos.textContent,10);
+            if (Number.isInteger(n) && n > 0 && window.replayBeats.at(-1) !== n) window.replayBeats.push(n);
+          };
+          window.replayObserver = new MutationObserver(record);
+          window.replayObserver.observe(pos,{childList:true,characterData:true,subtree:true});
+          record();
+        }""")
+        page.locator("#controls [data-action=play]").click()
         for _ in range(total * 40 + 20):
             page.clock.run_for(500)
-            beat, state = page.evaluate(
-                "()=>[+document.querySelector('#process-seek').value,document.querySelector('#controls [data-action=play]').title]"
-            )
-            beats.add(beat)
+            state = page.locator("#controls [data-action=play]").get_attribute("title")
             if state == "重播":
                 break
-        assert state == "重播" and len(beats) >= total - 1, (lesson, state, sorted(beats))
+        beats = page.evaluate("window.replayBeats")
+        assert state == "重播" and beats == list(range(1,total+1)), (lesson,state,total,beats)
+        print(f"continuous {lesson}: {total} beats, Replay",flush=True)
     assert not errors, errors
     print("54 full continuous replays reached the Replay state.")
     page.close()

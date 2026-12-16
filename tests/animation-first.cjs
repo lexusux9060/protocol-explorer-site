@@ -230,7 +230,53 @@ for (const lesson of core.lessons) {
       assert.equal(lesson.packets.length,5,'No downstream VXLAN packet after denied ingress');
     }
   }
+  if (lesson.id === 'ethernet') {
+    const hop=es.find(e=>e.result==='ethernet-hop-boundary'), rewrite=es.find(e=>e.device==='router'&&e.kind==='header-rewrite');
+    assert.equal(hop.packet,10); assert.equal(rewrite.outputs[0],11);
+    const ttl=rewrite.rewrites.find(f=>f.label==='TTL').values.map(Number);
+    assert.equal(ttl[0]-ttl[1],1);
+    const filter=es.find(e=>e.scenario==='Same-port MAC filter*'&&e.kind==='action-select');
+    assert.equal(filter.action,'FILTER');same(filter.ports,[]);assert.equal(filter.packet,null);
+    assert(es.some(e=>e.table==='mac'&&e.kind==='table-refresh'));
+  }
+  if (lesson.id === 'erspan') {
+    const originals=es.filter(e=>e.device==='lan'&&e.result==='mirror-original-independent');
+    same(originals.map(e=>e.packet),[1,3]);
+    const drop=es.find(e=>e.kind==='packet-drop');
+    assert.equal(drop.retainArrival,3);assert.equal(drop.retainDrop,4);
+    same(drop.branches.map(b=>b.result),['delivered','dropped']);
+  }
+  if (/^stp(?:-|$)/.test(lesson.id)) {
+    const gating=es.filter(e=>e.result==='tree-data-gate');
+    assert(gating.some(e=>e.action==='BLOCK DATA'&&e.candidates[0].status==='match'));
+    assert(gating.some(e=>e.action==='FORWARD DATA'&&e.candidates[2].status==='selected'));
+    if (!['stp-8021w','stp-rapid-pvst'].includes(lesson.id)) {
+      const learn=gating.find(e=>e.action==='LEARN ONLY');
+      assert.equal(learn.candidates[1].status,'match');
+      assert.equal(learn.candidates[2].status,'miss');
+    }
+    if (lesson.id.includes('pvst')) assert(gating.some(e=>e.key==='VLAN 20 / to SW2'&&e.action==='FORWARD DATA'));
+  }
+  if (lesson.id === 'aci-l2') {
+    const cases=es.filter(e=>e.scenario==='L2 hardware proxy*');
+    assert(cases.every(e=>e.packet===null&&!e.outputs?.length));
+    assert(cases.some(e=>e.device==='spine'&&e.kind==='table-lookup'&&e.result==='aci-proxy-hit'));
+    assert(cases.some(e=>e.device==='spine'&&e.kind==='lookup-miss'&&e.result==='aci-proxy-miss'));
+    assert.equal(cases.at(-1).kind,'packet-drop');
+  }
+  if (/^aci-l[23]$/.test(lesson.id)) {
+    const outer=es.find(e=>e.result==='aci-underlay-ttl');
+    same(outer.rewrites.map(f=>f.values),[['64','63'],['203.0.113.102','203.0.113.102'],lesson.id==='aci-l3'?['63','63']:['64','64']]);
+    if (lesson.id==='aci-l3') {
+      const ingress=es.find(e=>e.result==='aci-ingress-route');
+      same(ingress.rewrites[0].values,['64','63']);
+      assert(ingress.rewrites[1].values[0]===ingress.rewrites[1].values[1]);
+    }
+  }
   if (lesson.id === 'ospf') {
+    const fsm=es.filter(e=>e.table==='neighbors'&&e.change).map(e=>e.change.after[1]);
+    same(fsm,['INIT','2-WAY','EXSTART','EXCHANGE','LOADING','FULL','DOWN']);
+
     const trees = plan.deep.flatMap(f => f.processing?.spfTree ? [f.processing.spfTree] : []);
     same(trees.map(t => t.focus), ['R1','R2','R3','R4','R1','R3','R4','R2'], 'SPF candidate extraction order');
     for (const [tree, via, cost] of [[trees[3], 'R2', 20], [trees[7], 'R3', 40]]) {

@@ -2594,6 +2594,21 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
   lesson.ethernet=(b,l)=>{
     const gateway=b.value(9,ETH,'Destination MAC');
     bridge(b,l,[[0,1,2],[3,4],[5,6],[7,8],[9,10]],[[`10/${gateway}`,gateway,'prelearned','p3']]);
+    b.episode(after(10),'router',10,()=>{
+      const fields=b.fields(10,IP,['Destination IP','TTL']);
+      b.add('decapsulate',{fields,layers:[ETH,IP,'TCP'],retain:[IP,'TCP'],result:'ethernet-hop-boundary'});
+      b.add('header-rewrite',{fields,rewrites:b.compare(10,11,[[ETH,'Source MAC'],[ETH,'Destination MAC'],[IP,'Source IP'],[IP,'Destination IP'],[IP,'TTL']]),result:'new-link',outputs:[11]});
+    });
+    // Same-port filtering is a separate logical case; do not fabricate capture bytes.
+    const {switch:sw,ports}=root.ExplorerBridges[l.id];
+    b.episode(after(11),sw,null,()=>{
+      const scenario='Same-port MAC filter*', source=b.value(0,ETH,'Source MAC'), target='02:00:00:00:00:99';
+      const entries={[`10/${target}`]:[`10/${target}`,target,'Dynamic','p1']};
+      const d=switchDecision({ports,peer:'client',source,target,entries});
+      ensure(d.action==='FILTER'&&!d.egress.length,'same-port filter');
+      b.add('table-lookup',{scenario,key:d.targetKey,candidates:[row(d.targetKey,entries[d.targetKey],'selected')],result:'ethernet-same-port'});
+      b.add('action-select',{scenario,key:'p1 → p1',action:'FILTER',result:'ethernet-same-port',candidates:d.candidates,ports:d.egress});
+    });
   };
   lesson['l3-forwarding']=(b,l)=>{
     const left=b.value(0,'ARP','Target IP'), right=b.value(3,'ARP','Sender IP'), dst=b.value(2,IP,'Destination IP');
@@ -2861,13 +2876,16 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
           {title:'production',tone:'data',nodes:['ETH'],result:'forward'},
           {title:'mirror-copy',tone:'mirror',nodes:['ETH'],result:'wrap'}],result:'independent'});
         stack(mirror,'encapsulate');
+        b.add('action-select',{key:'Original Ethernet → LAN',action:'FORWARD ORIGINAL',result:'mirror-original-independent',outputs:[original]});
       });
     }
+    b.episode(after(1),'lan',1,()=>b.add('header-parse',{fields:b.fields(1,ETH,macs),result:'mirror-original-independent',action:'RECEIVE ORIGINAL'}));
     b.episode(after(2),'analyzer',2,()=>{
       b.hit('wire-context',`0x88BE / ${session}`,{fields:[...b.fields(2,'GRE',['Protocol type']),...b.fields(2,'ERSPAN Type II',['Session ID'])]});
       stack(2,'decapsulate');
       b.add('header-parse',{fields:b.fields(2,'Inner Ethernet II',macs),action:'ANALYZE FRAME'});
     });
+    b.episode(after(3),'lan',3,()=>b.add('header-parse',{fields:b.fields(3,ETH,macs),result:'mirror-original-independent',action:'RECEIVE ORIGINAL'}));
     b.episode(after(4),'router',4,()=>b.add('packet-drop',{
       fields:b.fields(4,'Outer IPv4',['Destination IP','Protocol']), retainDrop:4,retainArrival:3,
       branches:[{title:'production',tone:'data',nodes:['ETH'],packet:3,result:'delivered'},{title:'mirror-copy',tone:'mirror',nodes:['GRE'],packet:4,result:'dropped'}],
@@ -2913,12 +2931,16 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const fields=b.fields(1,'OSPFv2',['Area ID','Hello interval','Dead interval','Router ID']);
       b.add('field-extract',{table:'neighbors',fields,key:rid});
       b.add('table-lookup',{table:'neighbors',key:rid,candidates:[row('area',['Area',fields[0].value],'match'),row('timers',['Hello/Dead','10 / 40 s'],'match')],result:'p2p'});
-      state(b,'neighbors',rid,'2-WAY');
+      state(b,'neighbors',rid,'INIT',{result:'excerpted'});
+      state(b,'neighbors',rid,'2-WAY',{result:'sync-assumed'});
+      state(b,'neighbors',rid,'EXSTART',{result:'ospf-dd-negotiation'});
     });
     b.episode(after(2),'r1',2,()=>state(b,'neighbors',rid,'EXCHANGE',{fields:b.fields(2,'OSPFv2',['DD sequence','DBD flags']),result:'excerpted'}));
+    b.episode(after(3),'r1',3,()=>state(b,'neighbors',rid,'LOADING',{result:'ospf-lsr-pending'}));
     b.episode(after(4),'r1',4,()=>{
       b.add('field-extract',{table:'lsdb',key:`Router-LSA / ${rid}`,fields:b.fields(4,'OSPFv2',['Router ID','LSA count'])});
       b.change('lsdb',rid,[rid,'Router-LSA','1 · sample']);
+      b.add('action-select',{table:'lsdb',key:`Router-LSA / ${rid}`,action:'CLEAR REQUEST LIST*',result:'ospf-lsr-complete',outputs:[5]});
       state(b,'neighbors',rid,'FULL',{result:'sync-assumed'});
     });
     const prefix='203.0.113.4/32';
@@ -3016,6 +3038,14 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.change(table,prefix,[prefix,'Passive · R3 · FD 40*'],{scenario,kind:'state-transition',result:'dual-recomputed'});
     });
   };
+  function stpGate(b,table,port,scenario=null){
+    const state=b.current(table)[port][2], learn=['Learning','Forwarding'].includes(state), forward=state==='Forwarding';
+    b.add('action-select',{...(scenario?{scenario}:{}),table,key:port,
+      candidates:[row('BPDU',[port,'BPDU',state==='Down'?'No':'Yes'],state==='Down'?'miss':'match'),
+        row('MAC learning',[port,'MAC learning',learn?'Yes':'No'],learn?'match':'miss'),
+        row('Data forwarding',[port,'Data forwarding',forward?'Yes':'No'],forward?'selected':'miss')],
+      action:forward?'FORWARD DATA':learn?'LEARN ONLY':'BLOCK DATA',result:'tree-data-gate'});
+  }
   lesson.stp=b=>{
     const bpdu='STP Configuration BPDU';
     b.table('sw3','stp-bpdu');b.table('sw3','stp-port');
@@ -3029,6 +3059,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const chosen=paths[0][0];
       b.add('best-match',{table:'stp-bpdu',key:'Root ID → Cost → Bridge ID',candidates:b.rowList('sw3','stp-bpdu',chosen),selected:chosen,result:'root-port'});
       b.change('stp-port','SW1',['SW1','Root','Forwarding']);b.change('stp-port','SW2',['SW2','Non-designated','Blocking']);
+      stpGate(b,'stp-port','SW2');stpGate(b,'stp-port','SW1');
     });
     b.episode(after(4),'sw3',4,()=>{
       b.change('stp-port','SW1',['SW1','—','Down'],{result:'link-down'});
@@ -3038,6 +3069,7 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       for(const [from,to] of [['Listening','Learning'],['Learning','Forwarding']]){
         b.add('timer',{table:'stp-port',key:from,span:15,limit:15,unit:'s',result:'forward-delay'});
         b.change('stp-port','SW2',['SW2','Root',to],{kind:'state-transition'});
+        stpGate(b,'stp-port','SW2');
       }
     });
   };
@@ -3171,6 +3203,13 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       b.add('best-match',{table:'stp-bpdu',key:rootKey,fields,candidates:b.rowList('sw3','stp-bpdu','to SW1'),selected:'to SW1',result:'tree-direct'});
       state('to SW1','Root','Forwarding');
       state('to SW2',rapid?'Alternate':'Non-designated',rapid?'Discarding':'Blocking',{result:'tree-bpdu-only'});
+      stpGate(b,table,'to SW2');stpGate(b,table,'to SW1');
+      if(perVlan){
+        const scenario='Separate VLAN 20 tree*';
+        // SW2 is the VLAN 20 root, and SW3 has a direct equal-speed link to it.
+        b.change(table,'VLAN 20 / to SW2',['VLAN 20 / to SW2','Root','Forwarding'],{scenario,result:'tree-per-vlan'});
+        stpGate(b,table,'VLAN 20 / to SW2',scenario);
+      }
     });
     b.episode(read(3),'sw3',null,()=>state('to SW1','—','Down',{result:'link-down'}));
     const backup=l.packets.find(p=>p.step===3&&p.proto==='STP');
@@ -3182,10 +3221,12 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       if(!rapid){
         for(const value of ['Listening','Learning']){
           state('to SW2','Root',value);
+          stpGate(b,table,'to SW2');
           b.add('timer',{table,key:value,span:15,limit:15,unit:'s',result:'forward-delay'});
         }
       }
       state('to SW2','Root','Forwarding',{result:rapid?'tree-fast-promote':'tree-delay-done'});
+      stpGate(b,table,'to SW2');
     });
   };
 
@@ -3218,10 +3259,16 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
       const fields=routed?b.fields(0,'IPv4',['Destination IP']):b.fields(0,'Ethernet II',['Destination MAC']);
       b.add('field-extract',{table:'aci-endpoint',key,fields,context:[tenant]});
       b.hit('aci-endpoint',key,{fields,context:[tenant],result:routed?'aci-vrf-lookup':'aci-bd-lookup'});
-      b.hit('aci-policy',`${epg} → ${epgOut}`,{result:routed?'aci-contract-permit':'aci-intra-epg'});
+      const policyFields=routed?b.fields(0,'UDP',['Destination port']):[];
+      if(routed)ensure(policyFields[0].value==='50000','ACI permitted fixture destination port');
+      b.hit('aci-policy',`${epg} → ${epgOut}`,{fields:policyFields,result:routed?'aci-contract-permit':'aci-intra-epg'});
       b.add('action-select',{action:'PERMIT'});
     });
     b.episode(read(2),'leafA',null,()=>{
+      if(routed){
+        const fields=b.fields(0,'IPv4',['TTL','Destination IP']);
+        b.add('header-rewrite',{fields,rewrites:['TTL','Destination IP'].map(label=>({label,values:[b.value(0,'IPv4',label),b.value(1,'Inner IPv4',label)]})),result:'aci-ingress-route'});
+      }
       const fields=routed?b.fields(0,'IPv4',['TTL']):b.fields(0,'Ethernet II',['Destination MAC']);
       b.add('encapsulate',{key:`${routed?'VRF':'BD'} VNID ${a.nv}`,fields,context:[a.ta+' → '+a.tb],
         layers:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN','Tenant frame'],retain:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN'],
@@ -3231,13 +3278,30 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     b.episode(after(1),'spine',1,()=>{
       const fields=b.fields(1,'Outer IPv4',['Destination IP']);
       b.hit('aci-underlay',a.tb,{fields,result:'aci-outer-only',outputs:[2]});
+      b.add('header-rewrite',{fields,rewrites:b.compare(1,2,[['Outer IPv4','TTL'],['Outer IPv4','Destination IP'],['Inner IPv4','TTL']]),result:'aci-underlay-ttl'});
     });
     b.episode(after(2),'leafB',2,()=>{
       b.add('decapsulate',{key:String(a.nv),fields:b.fields(2,'VXLAN',['VNID']),layers:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN','Tenant frame'],retain:['Tenant frame']});
       b.hit('aci-endpoint',key,{fields:routed?b.fields(2,'Inner IPv4',['Destination IP']):b.fields(2,'Inner Ethernet II',['Destination MAC']),context:[tenant],result:'aci-local-egress'});
-      b.add('header-rewrite',{rewrites:b.compare(0,3,[['Ethernet II','Destination MAC'],['Ethernet II','Source MAC'],['Ethernet II','VLAN ID'],['IPv4','TTL'],['IPv4','Destination IP']]),
-        action:`SEND VLAN ${o.vlan}`,result:routed?'aci-egress-routed':'aci-egress-bridged',outputs:[3]});
+      const rewrites=[...['Destination MAC','Source MAC'].map(label=>({label,values:[b.value(2,'Inner Ethernet II',label),b.value(3,'Ethernet II',label)]})),
+        {label:'VLAN ID',values:[b.value(0,'Ethernet II','VLAN ID'),b.value(3,'Ethernet II','VLAN ID')]},
+        ...['TTL','Destination IP'].map(label=>({label,values:[b.value(2,'Inner IPv4',label),b.value(3,'IPv4',label)]}))];
+      b.add('header-rewrite',{rewrites,context:['Ingress access VLAN → Egress access VLAN'],action:`SEND VLAN ${o.vlan}`,result:routed?'aci-egress-routed':'aci-egress-bridged',outputs:[3]});
     });
+    if(!routed){
+      const scenario='L2 hardware proxy*', unknown='02:00:00:00:00:99';
+      b.table('leafA','aci-proxy-demo');
+      b.episode(after(3),'leafA',null,()=>{
+        b.hit('aci-proxy-demo',key,{scenario,result:'aci-proxy-leaf-miss'});
+        b.add('encapsulate',{scenario,key:`BD VNID ${a.nv}`,layers:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN','Tenant frame'],retain:['Outer Ethernet','Outer IPv4','Outer UDP','VXLAN'],context:['Spine anycast proxy TEP*'],result:'aci-proxy-send'});
+      });
+      b.episode(after(3),'spine',null,()=>{
+        b.hit('aci-coop',key,{scenario,result:'aci-proxy-hit'});
+        b.add('header-rewrite',{scenario,rewrites:[{label:'Outer destination IP*',values:['Anycast proxy TEP*',a.tb]}],result:'aci-proxy-hit'});
+        b.hit('aci-coop',unknown,{scenario,result:'aci-proxy-miss'});
+        b.add('packet-drop',{scenario,key:unknown,action:'DROP AT SPINE*',result:'aci-proxy-miss'});
+      });
+    }
     if(routed)b.episode(after(4),'leafA',4,()=>{
       const fields=b.fields(4,'UDP',['Destination port']);
       b.add('lookup-miss',{table:'aci-policy',key:fields[0].value,fields,
@@ -4418,6 +4482,21 @@ globalThis.ExplorerPacing={udp:[[1,2,3,4],[5,6,7],[8,9,10]],tcp:[[5,6]],webrtc:[
     'result-tree-bpdu-only':['收 BPDU，但不轉送資料','Receive BPDUs, do not forward data'],
     'result-tree-fast-promote':['Alternate → Root／Forwarding','Alternate → root / forwarding'],
     'result-tree-delay-done':['兩段 Forward Delay 已結束','Both Forward Delay phases completed'],
+    'result-tree-data-gate':['分別判斷 BPDU、MAC 學習與資料轉送','BPDU, MAC learning and data forwarding are separate'],
+    'result-tree-per-vlan':['同一實體鏈路，各 VLAN 有獨立 STP 狀態','Same physical link, independent STP state per VLAN'],
+    'result-ethernet-hop-boundary':['路由器終止原本的 L2 訊框','Router terminates the incoming L2 frame'],
+    'result-ethernet-same-port':['目的 MAC 位於原入埠，不送回該埠','Destination MAC is on ingress port; filter, do not send back'],
+    'result-mirror-original-independent':['原始訊框不等待鏡像副本','Original frame does not wait for the mirror copy'],
+    'result-ospf-dd-negotiation':['點對點鄰接開始；DD 序號協商節錄未顯示','P2P adjacency starts; DD negotiation omitted from sample'],
+    'result-ospf-lsr-pending':['本例尚有 LSA 需要同步','Example has outstanding LSA requests'],
+    'result-ospf-lsr-complete':['收到所需 LSA 後清除請求清單（模型）','Clear satisfied LSA request list (model)'],
+    'table-aci-proxy-demo':['Leaf 遠端快取（獨立情境）','Leaf remote cache (separate example)'],
+    'result-aci-proxy-leaf-miss':['獨立情境：Leaf 尚無遠端 MAC 快取','Separate example: remote MAC absent at leaf'],
+    'result-aci-proxy-send':['BD 為 Hardware Proxy 模式，送往 Spine Proxy TEP','BD in hardware proxy mode: send to spine proxy TEP'],
+    'result-aci-proxy-hit':['COOP 命中，改寫外層目的 TEP','COOP hit: rewrite outer destination TEP'],
+    'result-aci-proxy-miss':['另一未知 MAC 查無 COOP，Spine 丟棄','Another unknown MAC misses COOP; spine drops'],
+    'result-aci-ingress-route':['入口 Leaf 路由：內層 TTL 減一，目的 IP 不變','Ingress leaf routes: inner TTL decrements, destination IP stays'],
+    'result-aci-underlay-ttl':['Spine 只遞減外層 TTL，保留內層 TTL','Spine decrements outer TTL only; inner TTL preserved'],
     'result-aci-classified':['埠＋Access VLAN → EPG／BD／VRF','Port + access VLAN → EPG / BD / VRF'],
     'result-aci-ip-learn':['在 VRF 學到來源 IP','Learn source IP in the VRF'],
     'result-aci-coop-control':['控制面登錄；不是逐包查 COOP','Control-plane registration, not per-packet lookup'],
@@ -5718,7 +5797,7 @@ globalThis.ExplorerSimplified = {
     'virtual-request':['key','details'],'tree-root':['Instance','Root','Bridge ID'],
     'aci-class':['VLAN','EPG','BD','VRF'],'aci-endpoint':['Endpoint','Scope','Location','State'],
     'aci-coop':['Endpoint','Scope','TEP','State'],'aci-underlay':['TEP','protocol','nextHop'],
-    'aci-policy':['EPG pair','Match','action']};
+    'aci-policy':['EPG pair','Match','action'],'aci-proxy-demo':['Endpoint','Scope','Location','State']};
   const label=(t,key)=>{const value=t('proc-'+key);return value===`proc-${key}`?key:value;};
   const tableName=(t,id)=>label(t,'table-'+id);
   const status=(t,v)=>label(t,'status-'+v).replace(/^status-/, '');
